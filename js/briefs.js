@@ -34,7 +34,7 @@
     },
 
     bunker: {
-      watch: { seed: 24, speed: 2, story: [ // [when: seconds, or words from the log; title; caption; where to look]
+      watch: { seed: 21, speed: 2, story: [ // [when: seconds, or words from the log; title; caption; where to look]
         [0, "The British are ashore", "Overnight the Americans dug a redoubt on Breed’s Hill, with a breastwork beside it and a rail fence stuffed with hay running down to the Mystic. Howe has landed on the point below and sent for more men.", "pre"],
         ["Howe sends the light infantry", "The first attack", "Howe means to turn the American left. His light infantry go up the narrow beach while the grenadiers make for the rail fence. Stark’s New Hampshire men wait behind a low stone wall across the sand.", "li"],
         ["set Charlestown on fire", "Charlestown burns", "Marksmen in the empty houses have been hitting the British left. Hot shot from Copp’s Hill and a landing party set the town alight. Half of Boston watches from the rooftops.", [-330, 20, -1.57]],
@@ -69,7 +69,7 @@
     },
 
     trenton: {
-      watch: { seed: 18, speed: 2, story: [ // [when: seconds, or words from the log; title; caption; where to look]
+      watch: { seed: 12, speed: 2, story: [ // [when: seconds, or words from the log; title; caption; where to look]
         [0, "Daylight, and a storm", "Washington’s men crossed the ice-filled Delaware in the night and marched nine miles through sleet. Greene comes in from the north and Sullivan by the river.", "mer"],
         ["Wiederholdt's picket opens", "The picket is driven in", "The outpost on the Pennington Road fires and falls back into the town. The drums beat, and the Hessians tumble out of their quarters.", "pic"],
         ["Knox brings his guns", "The guns command the streets", "Knox’s crews set up where King and Queen Streets meet and fire straight down them. Few muskets will go off in the wet, but the cannon will.", "for"],
@@ -98,7 +98,7 @@
     },
 
     brandywine: {
-      watch: { seed: 4, speed: 8, story: [ // [when: seconds, or words from the log; title; caption; where to look]
+      watch: { seed: 1, speed: 8, story: [ // [when: seconds, or words from the log; title; caption; where to look]
         [0, "Washington waits at Chadds Ford", "His army is behind the creek, facing the road to Philadelphia. Maxwell’s light infantry are out in front on the far bank. Each figure here stands for ten men.", "muh"],
         ["Maxwell's light infantry fall back", "Knyphausen takes the west bank", "He pushes Maxwell back over the creek, then stops and opens with his guns. He is there to be looked at.", "st1"],
         [860, "Meanwhile, Howe", "While the guns boom at the ford, Howe and Cornwallis lead more than half the army north on a march of about seventeen miles, hidden by fog and hills.", "grn"],

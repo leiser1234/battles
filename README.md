@@ -8,7 +8,7 @@ Four battles of the Revolution, each playable from either side: Bunker Hill (177
 | --- | --- |
 | `js/data-bunker.js`, `js/data-trenton.js`, `js/data-brandywine.js`, `js/data-cowpens.js` | Every historical number for a battle: units, strengths, positions, paces, the shape of the ground, buildings, both generals' plans, and the sources. **Correct history here.** |
 | `js/briefs.js` | The words: menus, choices before the battle, cards, map names, reports, and the list of estimates to check |
-| `js/terrain.js` | Hills, water, fords, bridges, roads, houses and trees, built from the data |
+| `js/terrain.js` | Hills, water, fords, bridges, roads, houses and trees, built from the data, and finding the way round them |
 | `js/sim.js` | The rules: movement, couriers, fire, cover, wet powder, morale, charges, surrender |
 | `js/models.js` | Soldiers, horses, guns and uniform colors |
 | `js/scenery.js` | Houses, fences, earthworks, ships, water, snow, and Boston across the river |

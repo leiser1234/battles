@@ -24,17 +24,19 @@
       this.base = this.k.base * (d.kind === 'dragoon' || d.kind === 'gun' ? 1 : 1) * (.55 + .45 * this.q); if (sim.opt.odds === 'even' && sim.D.even) { const e = sim.D.even[d.side]; this.base += e[0]; this.q *= e[1]; } this.mor = this.morT = this.base; this.coh = 100; this.off = 1;
       this.hold = d.hold || this.k.hold; this.volleys = 0; this.shots = 0; this.ammo = d.ammo || (d.kind === 'gun' ? 40 : 24); this.cov = 0; this.balky = d.balky || 0; this.flee = d.flee; this.boat = d.boat; this.veil = d.veil; this.tgt = null; this.gap = 1e9; this.pt = [0, 0, 0, 0]; this.first = true; this.smoke = 0; this.strain = 0;
       this.killed = 0; this.wounded = 0; this.capt = 0; this.fled = 0; this.lossT = 0; this.v = 0; this.moving = 0; this.shot = 'ball'; this.relay = 0; this.plan = null; this.steady = 0; this.fireNow = 0; this.selT = i * .13; this.melee = null; this.owner = d.side; this.horsesDown = 0;
-      this.men = []; const R = sim.R;
+      this.cap = 0; this.shift = 0; this.tr = null; this.way = null; this.wayT = 0; this.sqT = i * .07; this.lag = 0; this.men = []; const R = sim.R;
       for (let m = 0; m < d.n; m++) this.men.push({ u: this, i: m, x: d.x, z: d.z, h: this.h, sx: 0, sd: 0, st: 0, v: 0, fireAt: 0, loadT: -99, loadD: 20, seed: R(), miss: 0, blood: 0, fall: 0, dir: 0, y: 0, horse: d.kind === 'dragoon' ? 1 : 0 });
       this.alive = this.men.slice(); this.layout(true); if (d.wake) this.formT = d.wake; if (d.arrive !== undefined) { this.later = d.arrive; this.state = 'gone'; }
     }
     get n() { return this.alive.length; }
-    get ranks() { return this.form === 'column' ? Math.max(1, Math.ceil(this.n / 6)) : this.form === 'open' ? 1 : this.k.ranks; }
+    get ranks0() { return this.form === 'column' ? Math.max(1, Math.ceil(this.n / 6)) : this.form === 'open' ? 1 : this.k.ranks; }
+    get ranks() { const r = this.ranks0; return this.cap ? Math.max(r, Math.ceil(this.n / this.cap)) : r; } // cap: the most files the ground lets through
     get spx() { return this.kind === 'gun' ? 1 : this.form === 'column' ? (this.kind === 'dragoon' ? 1.6 : .9) : this.form === 'open' ? (this.kind === 'dragoon' ? 3 : 2.1) : this.sp; }
     get files() { return Math.max(1, Math.ceil(this.n / this.ranks)); }
+    get full() { return this.kind === 'gun' ? 6 : Math.max(2, Math.ceil(this.n / this.ranks0) * this.spx); }
     get width() { return this.kind === 'gun' ? 6 : Math.max(2, this.files * this.spx); }
     get depth() { return this.kind === 'gun' ? 5 : this.ranks * (this.kind === 'dragoon' ? 3.6 : 1.5); }
-    ends() { const w = this.width / 2, c = Math.cos(this.h), s = Math.sin(this.h); return [this.x - c * w, this.z + s * w, this.x + c * w, this.z - s * w]; }
+    ends() { const w = this.width / 2, c = Math.cos(this.h), s = Math.sin(this.h); const x = this.x + c * this.shift, z = this.z - s * this.shift; return [x - c * w, z + s * w, x + c * w, z - s * w]; }
     get active() { return this.state === 'ok' && this.n > 0; }
     get inf() { return this.kind !== 'dragoon' && this.kind !== 'gun'; }
     layout(snap) {
@@ -43,12 +45,17 @@
         this.alive.forEach((m, i) => { const p = P[i % P.length]; m.post = i; m.sx = p[0]; m.sd = p[1]; if (snap) this.snap(m); }); this.relay = this.sim.t; return;
       }
       const c = Math.cos(this.h), s = Math.sin(this.h), rk = this.ranks, f = this.files, sx = this.spx, sd = this.kind === 'dragoon' ? 3.6 : this.form === 'column' ? 1.7 : 1.15;
-      const L = this.alive; if (snap) L.forEach((m, i) => m.lx = i); else L.forEach(m => { const dx = m.x - this.x, dz = m.z - this.z; m.lx = dx * c - dz * s; m.lz = dx * s + dz * c; }); L.sort((a, b) => a.lx - b.lx);
-      for (let i = 0, fi = 0; i < L.length; i += rk, fi++) { const g = L.slice(i, i + rk); if (!snap) g.sort((a, b) => b.lz - a.lz); g.forEach((m, r) => { m.sx = (fi - (f - 1) / 2) * sx + (m.seed - .5) * (this.kind === 'militia' ? .3 : .08); m.sd = r * sd + (this.form === 'open' ? (m.seed - .5) * 5 : (this.kind === 'militia' ? m.seed * .5 : 0)); m.rank = r; if (snap) this.snap(m); }); }
+      const L = this.alive; if (!snap && this.deep && this.tr && this.tr.length > 4) { // already in a deep column: keep each man near his rank
+        for (const m of L) { let b = 1e9, k = 0; for (let i = 0; i < this.tr.length; i++) { const d = Math.hypot(m.x - this.tr[i][0], m.z - this.tr[i][1]); if (d < b) { b = d; k = i; } } const p = this.tr[k], a = this.tr[Math.max(0, k - 1)], e = this.tr[Math.min(this.tr.length - 1, k + 1)], dx = a[0] - e[0], dz = a[1] - e[1], l = Math.hypot(dx, dz) || 1; m.lz = -k; m.lx = ((m.x - p[0]) * dz - (m.z - p[1]) * dx) / l; }
+        L.sort((a, b) => b.lz - a.lz); for (let r = 0; r * f < L.length; r++) { const g = L.slice(r * f, r * f + f).sort((a, b) => a.lx - b.lx), o = (g.length - 1) / 2; g.forEach((m, i) => { m.sx = this.shift + (i - o) * sx + (m.seed - .5) * (this.kind === 'militia' ? .3 : .08); m.sd = r * sd + (this.kind === 'militia' ? m.seed * .5 : 0); m.rank = r; }); } this.relay = this.sim.t; this.dirty = 0; return;
+      }
+      if (snap) L.forEach((m, i) => m.lx = i); else L.forEach(m => { const dx = m.x - this.x, dz = m.z - this.z; m.lx = dx * c - dz * s; m.lz = dx * s + dz * c; }); L.sort((a, b) => a.lx - b.lx);
+      for (let i = 0, fi = 0; i < L.length; i += rk, fi++) { const g = L.slice(i, i + rk); if (!snap) g.sort((a, b) => b.lz - a.lz); g.forEach((m, r) => { m.sx = this.shift + (fi - (f - 1) / 2) * sx + (m.seed - .5) * (this.kind === 'militia' ? .3 : .08); m.sd = r * sd + (this.form === 'open' && rk < 3 ? (m.seed - .5) * 5 : (this.kind === 'militia' ? m.seed * .5 : 0)); m.rank = r; if (snap) this.snap(m); }); }
       this.relay = this.sim.t; this.dirty = 0;
     }
     snap(m) { const c = Math.cos(this.h), s = Math.sin(this.h); m.x = this.x + c * m.sx - s * m.sd; m.z = this.z - s * m.sx - c * m.sd; m.h = this.h; }
-    place(x, z, h) { this.x = x; this.z = z; if (h !== undefined) this.h = h; this.alive.forEach(m => this.snap(m)); }
+    get deep() { return this.kind !== 'gun' && this.depth > 9; }
+    place(x, z, h) { this.tr = null; this.way = null; this.cap = 0; this.shift = 0; this.x = x; this.z = z; if (h !== undefined) this.h = h; this.alive.forEach(m => this.snap(m)); }
   }
 
   class Sim {
@@ -93,7 +100,7 @@
       if (o.type === 'fallback' && !o.x && !o.z && o.x !== 0) { const d = o.d || 100; o.x = u.x - Math.sin(u.h) * d; o.z = u.z - Math.cos(u.h) * d; if (T.wet(o.x, o.z) === 1) { const F = this.D.flee[u.side], q = Math.atan2((F.x === undefined ? u.x : F.x) - u.x, F.z - u.z); o.x = u.x + Math.sin(q) * d; o.z = u.z + Math.cos(q) * d; } }
       if (o.type === 'attack' || o.type === 'charge') { if (!o.tgt || !o.tgt.active) return; if (o.type === 'charge') { u.chargeT = this.t; u.shock = 0; u.wild = 0; } }
       if (o.type === 'charge' && this.D.refuse && this.D.refuse(this, u)) return;
-      u.ord = Object.assign({ pace: 'common' }, o); u.hT = undefined; u.via = null; u.viaT = 0; if (o.path) o.path = o.path.map(p => p.slice()); u.back = o.type === 'fallback' ? 1 : 0; if (o.type !== 'fallback') u.plan = o.keep ? u.plan : null;
+      u.ord = Object.assign({ pace: 'common' }, o); u.hT = undefined; u.way = null; u.wayT = 0; u.about = 0; if (T.bh && u.ord.x !== undefined && !o.tgt) [u.ord.x, u.ord.z] = T.room(u.ord.x, u.ord.z, 2.2); if (o.path) o.path = o.path.map(p => p.slice()); u.back = o.type === 'fallback' ? 1 : 0; if (o.type !== 'fallback') u.plan = o.keep ? u.plan : null;
     }
     lineBroken(s) { const L = this.units.filter(u => u.side === s && (u.role === 'line' || u.role === 'main' || u.role === 'reserve')); let a = 0, b = 0; for (const u of L) { a += u.n0; if (u.state === 'ok' && u.mor > 32) b += u.n; } return b / a < .42; }
     nearest(u, max, f) { let best = null; for (const e of this.units) { if (e.side === u.owner || !(e.state === 'ok' || e.state === 'rout') || !e.n || (f && !f(e))) continue; if (Math.hypot(e.x - u.x, e.z - u.z) - (e.width + u.width) / 2 > max) continue; const g = segGap(u, e); if (g.d < max && (!best || g.d < best.d)) best = { u: e, d: g.d, pt: g }; } return best; }
@@ -182,7 +189,7 @@
     mood(u) { // where morale is heading
       const g = this.gen[u.owner], gd = Math.hypot(g.x - u.x, g.z - u.z), loss = 1 - (u.n - u.strain) / u.n0; if (u.strain && this.t - u.lossT > 60) u.strain *= .996; let m = u.base - loss * 62 - u.fat * .2 + (gd < 70 ? 9 : 0) - (1 - u.off) * 14, sup = 0, flank = 0;
       for (const e of this.units) { if (e === u || !e.n) continue; const d = Math.hypot(e.x - u.x, e.z - u.z); if (d > 170) continue;
-        if (e.side === u.side) { if (e.state === 'ok' && u.inf && e.inf && this.opt.player !== u.side && !u.back && !e.back && u.idx > e.idx) { const c = Math.cos(u.h), s = Math.sin(u.h), dx = e.x - u.x, dz = e.z - u.z, la = dx * c - dz * s, de = Math.abs(dx * s + dz * c), ov = (u.width + e.width) / 2 + 3 - Math.abs(la); if (ov > 0 && de < 9 && !u.melee) { const k = Math.min(1.6, ov * .1) * (la > 0 ? -1 : 1); u.x += c * k; u.z -= s * k; } } if (e.state === 'ok' && d < 110) sup += 2.5; else if ((e.state === 'rout' || e.giveUp) && d < 100) m -= 6; }
+        if (e.side === u.side) { if (e.state === 'ok' && u.inf && e.inf && this.opt.player !== u.side && !u.back && !e.back && u.idx > e.idx) { const c = Math.cos(u.h), s = Math.sin(u.h), dx = e.x - u.x, dz = e.z - u.z, la = dx * c - dz * s, de = Math.abs(dx * s + dz * c), ov = (u.width + e.width) / 2 + 3 - Math.abs(la); if (ov > 0 && de < 9 && !u.melee) { const k = Math.min(1.6, ov * .1) * (la > 0 ? -1 : 1); if (!this.T.bh || this.T.gap(u.x + c * k, u.z - s * k) > 1.6) { u.x += c * k; u.z -= s * k; } } } if (e.state === 'ok' && d < 110) sup += 2.5; else if ((e.state === 'rout' || e.giveUp) && d < 100) m -= 6; }
         else if (e.state === 'ok' && d < 110 + e.width / 2) { const a = Math.abs(wrap(Math.atan2(e.x - u.x, e.z - u.z) - u.h)); if (a > 1.25 && d < 95 + u.width * .3) flank += (a > 2 ? 17 : 10) * (e.kind === 'dragoon' ? 1.2 : 1) * Math.min(1, e.n / 60); } }
       m += Math.min(7, sup) - Math.min(38, flank) * (u.form === 'open' ? .7 : 1) * (u.cov > .7 ? .2 : 1 - u.cov * .5) + u.cov * 22; if (u.ammo <= 0 && u.inf && u.near && u.near.d < 150) m -= 20; u.flankP = flank; if (u.ord.type === 'charge') m += 8; if (u.ord.type === 'fallback') m -= 3;
       u.morT = clamp(m, 0, 100);
@@ -196,8 +203,8 @@
         dx = gx - u.x; dz = gz - u.z; dist = Math.max(0, g.d); if (o.type === 'attack') { stop = o.range || Math.min(48, u.hold); if (u.kind === 'gun') stop = 230; } else { stop = .8; const rn = g.d < (u.kind === 'dragoon' ? 110 : 45) && (u.runS || 0) < (u.kind === 'dragoon' ? 60 : 24); pace = rn ? 'run' : 'quick'; if (rn) u.runS = (u.runS || 0) + dt;
           if (e.back || e.state === 'rout') { const chased = t - u.chargeT; if (u.inf && !(u.blkT > t)) { u.blkT = t + 1; const b = this.nearest(u, 52, q => q !== e && q.state === 'ok' && q.inf && !q.back && Math.abs(wrap(Math.atan2(q.x - u.x, q.z - u.z) - u.h)) < 1.2); if (b || (u.wild && chased > 26)) { u.wild = 0; this.apply(u, { type: 'hold' }); return; } } } }
         const kept = o.type === 'charge' && this.kept(u, e); if (kept) stop = 3.4;
-        if (dist <= stop) { if (o.type === 'attack') { const w = wrap(Math.atan2(dx, dz) - u.h); this.turn(u, w, dt, .6); } else { u.ord.contact = 1; const w = wrap(Math.atan2(e.x - u.x, e.z - u.z) - u.h); this.turn(u, w, dt, .8); if (!kept) { u.x += Math.sin(u.h) * dt * .6; u.z += Math.cos(u.h) * dt * .6; } } return; }
-      } else if (o.type === 'move' || o.type === 'fallback') { if (o.path && o.path.length) { const p = o.path[0]; dx = p[0] - u.x; dz = p[1] - u.z; dist = Math.hypot(dx, dz); if (dist < 11) o.path.shift(); dist = Math.max(dist, 60); } else { dx = o.x - u.x; dz = o.z - u.z; dist = Math.hypot(dx, dz); } if (dist < stop) { const h = o.h; u.ord = { type: 'hold' }; u.back = 0; if (h !== undefined) u.hT = h; if (u.form === 'column' && o.form !== 'column') { if (h !== undefined) { u.h = h; u.hT = undefined; } u.form = 'line'; u.formT = k.form; u.layout(); } this.ev.push({ e: 'arrive', u }); return; } }
+        if (dist <= stop) { if (o.type === 'attack' && u.form === 'column' && u.n > 20 && o.form !== 'column') { u.form = 'line'; u.formT = k.form * .5; u.layout(); return; } if (o.type === 'attack') { const w = wrap(Math.atan2(dx, dz) - u.h); this.turn(u, w, dt, .6); } else { u.ord.contact = 1; const w = wrap(Math.atan2(e.x - u.x, e.z - u.z) - u.h); this.turn(u, w, dt, .8); if (!kept && (!T.bh || T.gap(u.x + Math.sin(u.h), u.z + Math.cos(u.h)) > .8)) { u.x += Math.sin(u.h) * dt * .6; u.z += Math.cos(u.h) * dt * .6; } } return; }
+      } else if (o.type === 'move' || o.type === 'fallback') { if (o.path && o.path.length) { const p = o.path[0]; dx = p[0] - u.x; dz = p[1] - u.z; dist = Math.hypot(dx, dz); if (dist < 11) o.path.shift(); dist = Math.max(dist, 60); } else { dx = o.x - u.x; dz = o.z - u.z; dist = Math.hypot(dx, dz); } if (dist < stop) { const h = o.h !== undefined ? o.h : u.about ? u.h0 : undefined; u.about = 0; u.ord = { type: 'hold' }; u.back = 0; if (h !== undefined) u.hT = h; if (u.form === 'column' && o.form !== 'column') { if (h !== undefined) { u.h = h; u.hT = undefined; } u.form = 'line'; u.formT = k.form; u.layout(); } this.ev.push({ e: 'arrive', u }); return; } }
       else { // holding: finish the wheel, or bring the front round to a close enemy
         if (u.hT !== undefined) { const w = wrap(u.hT - u.h); if (Math.abs(w) < .02) u.hT = undefined; else this.turn(u, w, dt, 1); }
         else if (u.tgt && u.gap < Math.max(110, u.hold) && u.kind !== 'gun') { const w = wrap(Math.atan2(u.aimP.x - u.x, u.aimP.z - u.z) - u.h); if (Math.abs(w) > .35 && Math.abs(w) < 2) this.turn(u, w * .8, dt, .5); }
@@ -205,19 +212,56 @@
         return;
       }
       if (u.formT > 0 && u.kind !== 'gun') return; if (u.kind === 'gun') { if (!u.limber) { u.limber = 1; u.limT = t + (k.lim || 45); } if (u.limT > t) return; }
-      if (T.cross.length || T.def.sea !== undefined) { // make for a ford or bridge when water lies across the way
-        if (!(u.viaT > t)) { u.viaT = t + (u.via ? 1 : 2.5); const gx = u.x + dx, gz = u.z + dz, was = u.via; u.via = T.via(u.x, u.z, gx, gz); if (u.via && u.form !== 'column' && u.n > 20 && u.kind !== 'gun' && !(near && near.d < 90)) { u.form = 'column'; u.formT = k.form * .3; u.h = Math.atan2(u.via[0] - u.x, u.via[1] - u.z); u.layout(); return; } if (was && !u.via && u.form === 'column' && o.form !== 'column' && dist < 170) { u.form = 'line'; u.formT = k.form * .7; u.h = Math.atan2(dx, dz); u.layout(); return; } }
-        if (u.via) { dx = u.via[0] - u.x; dz = u.via[1] - u.z; dist = Math.max(20, Math.hypot(dx, dz)); if (Math.hypot(dx, dz) < 9) u.viaT = 0; } }
-      let dir = Math.atan2(dx, dz); if (T.wt[T.at(u.x + Math.sin(dir) * 7, u.z + Math.cos(dir) * 7)] === 1 && !T.wt[T.at(u.x, u.z)]) { for (const q of [.5, -.5, 1, -1, 1.5, -1.5]) if (T.wt[T.at(u.x + Math.sin(dir + q) * 8, u.z + Math.cos(dir + q) * 8)] !== 1) { dir += q; break; } } const rel = wrap(dir - u.h); if (u.back && u.inf && near && near.d < 45 && near.u.active && k.dis < .7) pace = 'run'; let v = Math.min(k[pace] || k.common, o.cap || 99); v *= T.drag(u.x + Math.sin(dir) * 3, u.z + Math.cos(dir) * 3) * (1 - u.fat * .0028); if (u.form === 'column') v *= 1.12; if (this.works.length) { const w = this.atWall(u.x + Math.sin(dir) * 2, u.z + Math.cos(dir) * 2); if (w) { v *= .45; if (u.coh > 45) u.coh -= dt * 5; } }
-      if (u.back) { /* the men turn about and walk; the unit keeps its front in mind */ }
+      const w8 = this.steer(u, u.x + dx, u.z + dz, dt); if (w8) { dx = w8[0] - u.x; dz = w8[1] - u.z; dist = Math.max(20, u.togo);
+        if (u.wet && u.form !== 'column' && u.n > 20 && u.kind !== 'gun' && !(near && near.d < 90)) { u.form = 'column'; u.formT = k.form * .3; u.h = Math.atan2(dx, dz); u.layout(); u.forded = 1; return; } // over a ford or bridge in column
+        if (u.back && !u.about && u.togo > 30) { u.about = 1; u.h0 = u.h; } }
+      else if (u.forded && !u.wet) { u.forded = 0; if (u.form === 'column' && o.form !== 'column' && dist < 170) { u.form = 'line'; u.formT = k.form * .7; u.h = Math.atan2(dx, dz); u.layout(); return; } }
+      let dir = Math.atan2(dx, dz); if (!w8 && T.wt[T.at(u.x + Math.sin(dir) * 7, u.z + Math.cos(dir) * 7)] === 1 && !T.wt[T.at(u.x, u.z)]) { for (const q of [.5, -.5, 1, -1, 1.5, -1.5]) if (T.wt[T.at(u.x + Math.sin(dir + q) * 8, u.z + Math.cos(dir + q) * 8)] !== 1) { dir += q; break; } } const rel = wrap(dir - u.h); if (u.back && u.inf && near && near.d < 45 && near.u.active && k.dis < .7) pace = 'run'; let v = Math.min(k[pace] || k.common, o.cap || 99); v *= T.drag(u.x + Math.sin(dir) * 3, u.z + Math.cos(dir) * 3) * (1 - u.fat * .0028); if (u.form === 'column') v *= 1.12; if (this.works.length) { const w = this.atWall(u.x + Math.sin(dir) * 2, u.z + Math.cos(dir) * 2); if (w) { v *= .45; if (u.coh > 45) u.coh -= dt * 5; } }
+      if (u.lag > 5) v *= u.lag > 11 ? .3 : .65; // the head of a column waits for its tail
+      if (u.back && !u.about) { /* the men turn about and walk; the unit keeps its front in mind */ }
       else if (Math.abs(rel) > .85 && dist > (u.kind === 'dragoon' ? 14 : 40)) { if (u.form === 'line' && dist > 90 && u.kind !== 'gun' && Math.abs(rel) > 1.1 && o.type === 'move' && !(near && near.d < 70)) { u.form = 'column'; u.formT = k.form * .35; u.h = dir; u.layout(); return; } this.turn(u, rel, dt, u.kind === 'dragoon' ? 3 : 1.1); v *= Math.abs(rel) > 1.3 ? .15 : .5; }
       else if (dist > 12) this.turn(u, rel, dt, .55);
       // close friends slow a line down a little so units do not stack
-      u.x += Math.sin(dir) * v * dt; u.z += Math.cos(dir) * v * dt; u.v = v; u.dir = dir; u.moving = t;
+      const dq = Math.hypot(dx, dz), sp = w8 ? Math.min(v * dt, dq) : v * dt; u.x += Math.sin(dir) * sp; u.z += Math.cos(dir) * sp; if (T.bh) T.push(u, 1.2); u.v = v; u.dir = dir; u.moving = t; this.trail(u);
       const f = v > k.quick * 1.15 ? .17 : v > k.common * 1.1 ? .032 : .008; u.fat = clamp(u.fat + f * dt * (u.kind === 'dragoon' ? .6 : 1), 0, 100);
       const rough = Math.min(.6, 1 - T.drag(u.x, u.z)), floor = v > k.quick * 1.15 ? 35 : 78; if (u.coh > floor || (rough > .1 && u.coh > 40)) u.coh -= dt * ((v > k.quick * 1.15 ? 1.5 : .12) + rough * 2.6) * (1.4 - k.dis * .7);
       // men who think they have won outrun their officers
       if (u.inf && near && near.u.active && near.u.back && near.d < 85 && t > u.steady && u.ord.type !== 'fallback' && (k.dis * u.q < .95)) { if (this.R() < dt * .035 * (1.25 - k.dis * u.q) * 2) { this.apply(u, { type: 'charge', tgt: near.u }); u.wild = 1; if (!this.flags['wild' + u.id]) { this.flags['wild' + u.id] = 1; this.say(u.side === this.opt.player ? 'warn' : 'info', u.name + ' break ranks to chase the retreating line.', u); } } }
+    }
+    /* Which way to go: null when the straight way is open, or the next turning point round the houses and water. */
+    steer(u, X, Z) {
+      const T = this.T, t = this.t; if (!T.bh && !T.cross.length && T.def.sea === undefined) return null; const w = u.way;
+      if (w && Math.hypot(w[0][0] - u.x, w[0][1] - u.z) < 1.5) { w.shift(); if (!w.length) u.way = null; }
+      if (t > u.wayT) { u.wayT = t + .9 + u.idx * .01; const r = u.kind === 'gun' ? 3 : 3.2, e = u.way && u.way[u.way.length - 1];
+        if (T.walk(u.x, u.z, X, Z, r)) u.way = null; else if (!u.way || Math.hypot(u.wx - X, u.wz - Z) > 14 || t > u.wayR) { u.way = T.route(u.x, u.z, X, Z, r); u.wx = X; u.wz = Z; u.wayR = t + 12; if (!u.way) u.wayT = t + 6; } else while (u.way.length > 1 && T.walk(u.x, u.z, u.way[1][0], u.way[1][1], r)) u.way.shift();
+        u.togo = 0; u.wet = 0; if (u.way) { let a = [u.x, u.z]; for (const p of u.way) { const d = Math.hypot(p[0] - a[0], p[1] - a[1]); if (!u.wet) for (let i = 0; i <= d; i += 4) if (T.wt[T.at(a[0] + (p[0] - a[0]) * i / d, a[1] + (p[1] - a[1]) * i / d)]) { u.wet = 1; break; } u.togo += d; a = p; } } }
+      return u.way ? u.way[0] : null;
+    }
+    wayTo(u, o) { // the road a unit will take, for the command table; worked out afresh about once a second
+      const T = this.T, x = o.tgt ? o.tgt.x : o.x, z = o.tgt ? o.tgt.z : o.z; if (x === undefined || (!T.bh && !T.cross.length && T.def.sea === undefined)) return null; const c = u.see; if (c && Math.hypot(c.x - x, c.z - z) < 6 && Math.hypot(c.a - u.x, c.b - u.z) < 6) return c.w;
+      const w = T.walk(u.x, u.z, x, z, 3.2) ? null : T.route(u.x, u.z, x, z, 3.2); u.see = { x, z, a: u.x, b: u.z, w }; return w;
+    }
+    /* the ground a unit's leader has walked, a point every yard, so a deep column can follow him round corners */
+    trail(u) {
+      if (!u.tr) { u.tr = []; const s = Math.sin(u.h), c = Math.cos(u.h), n = Math.min(230, u.depth + 12); for (let i = 0; i <= n; i++) u.tr.push([u.x - s * i, u.z - c * i]); return; }
+      const L = u.tr; let a = L[0], d = Math.hypot(u.x - a[0], u.z - a[1]); if (d > 12) { u.tr = null; return; } while (d >= 1) { a = [a[0] + (u.x - a[0]) / d, a[1] + (u.z - a[1]) / d]; L.unshift(a); d -= 1; } if (L.length > 240) L.length = 240;
+    }
+    /* Look ahead and to both sides: how wide a front will the ground let through here? A line first slides sideways to miss a house,
+       then drops its outer files to the rear; it opens out again once the ground does. */
+    squeeze(u) {
+      const T = this.T, t = this.t; if (u.kind === 'gun' || t < u.sqT) return; u.sqT = t + .5; const mv = t - u.moving < .6; if (!mv && !u.cap && !u.shift) { u.nb = null; if (u.fitted || T.bh) this.hood(u); return; }
+      this.hood(u); const full = u.full, W = full / 2, dir = mv && (!u.back || u.about) ? u.dir : u.h; let l = W, r = W; const water = T.cross.length || T.def.sea !== undefined;
+      if (u.nb || water) { let x = u.x, z = u.z, a = dir, k = 0, g = mv ? Math.min(30, 6 + W * .8) : 0; const w = mv && u.way;
+        for (let d = 0; d <= g; d += 3) { if (d) { if (w && k < w.length) { const e = Math.hypot(w[k][0] - x, w[k][1] - z); if (e < 3) { k++; } if (k < w.length) a = Math.atan2(w[k][0] - x, w[k][1] - z); } x += Math.sin(a) * 3; z += Math.cos(a) * 3; } const c = Math.cos(a), s = Math.sin(a), ease = Math.max(0, d - 5) * .8;
+          for (let q = 1; q < l - ease; q += .7) if (T.solid(x - c * q, z + s * q, .7)) { l = Math.min(l, q - .4 + ease); break; } for (let q = 1; q < r - ease; q += .7) if (T.solid(x + c * q, z - s * q, .7)) { r = Math.min(r, q - .4 + ease); break; } } }
+      // nobody opens out until the rear has cleared the narrow place too
+      const H = u.nar = u.nar || []; if (mv) { H.push([t, l, r]); const back = u.depth / Math.max(.6, u.v) + 2; while (H.length && H[0][0] < t - back) H.shift(); for (const e of H) { l = Math.min(l, e[1]); r = Math.min(r, e[2]); } }
+      const room = l + r, sp = u.spx; let cap = 0, sh = 0; if (room < full - .5) { cap = Math.max(u.kind === 'dragoon' ? 2 : 4, Math.floor(room / sp) + 1); sh = (r - l) / 2; } else { sh = clamp(0, W - l, r - W); if (Math.abs(sh) < .3) sh = 0; }
+      const f0 = Math.ceil(u.n / u.ranks0); if (cap >= f0) cap = 0; const now = u.cap || f0, want = cap || f0; let re = false; if (want < now || want > now + 2 && t - u.relay > 3 || (!cap && u.cap && t - u.relay > 3)) { u.cap = cap; re = true; }
+      if (Math.abs(sh - u.shift) > .6 || (!sh && u.shift)) { const st = clamp(sh - u.shift, -3, 3); u.shift += st; if (!re) for (const m of u.alive) m.sx += st; } if (re) u.layout();
+    }
+    hood(u) { // the houses close enough to matter to this unit's men
+      const T = this.T; u.nb = null; if (!T.bh) return; const R = u.full / 2 + 14, D = u.depth + 14, L = []; for (const b of T.builds) { const r = Math.hypot(b.w, b.d) / 2; if (Math.hypot(b.x - u.x, b.z - u.z) < Math.max(R, D) + r) L.push(b); } if (L.length) u.nb = L;
     }
     turn(u, w, dt, m) { const v = u.k.quick * m, r = clamp(v / Math.max(3, u.width / 2), .02, u.kind === 'dragoon' ? 1.6 : .7); u.h = wrap(u.h + clamp(w, -r * dt, r * dt)); }
     fire(u, dt) {
@@ -227,7 +271,7 @@
       if (u.v > .05 || u.formT > 0 || u.ammo <= 0) return; const e = u.tgt; if (!e || !e.n) return;
       if (u.gap > (u.fireNow ? Math.max(u.hold, 100) : u.cov && t - u.lossT < 9 && u.lossT ? Math.max(u.hold, 72) : u.hold)) return; const a = Math.abs(wrap(Math.atan2(u.aimP.x - u.x, u.aimP.z - u.z) - u.h)); if (a > 1.15) return;
       if (!u.first && t - (u.lastF || 0) > 60) u.first = true; const vol = u.first || u.fireNow === 2; u.lastF = t; if (vol) { if (u.pt.some(p => p > t)) return; u.first = false; u.fireNow = 0; const spread = k.dis > .7 ? .45 : 2.4; for (const m of u.alive) { m.vol = 1; this.level(u, m, t + .5 + this.R() * spread); } u.pt = u.pt.map((_, i) => t + k.reload * (1 + u.fat * .004) + 1 + i * (k.dis > .7 ? 2.2 : 3)); this.volleyDone(u, 1); this.ev.push({ e: 'volley', u }); return; }
-      for (let p = 0; p < 4; p++) if (t > u.pt[p]) { u.pt[p] = t + k.reload * (1 + u.fat * .004) * (.95 + this.R() * .25) + 1; const w = u.width / 4, lo = -u.width / 2 + p * w; for (const m of u.alive) if ((m.sx >= lo && m.sx < lo + w) || (p === 3 && m.sx >= lo + w)) this.level(u, m, t + .5 + this.R() * (k.dis > .7 ? .5 : 3)); this.volleyDone(u, .25); this.ev.push({ e: 'platoon', u }); }
+      for (let p = 0; p < 4; p++) if (t > u.pt[p]) { u.pt[p] = t + k.reload * (1 + u.fat * .004) * (.95 + this.R() * .25) + 1; const w = u.width / 4, lo = u.shift - u.width / 2 + p * w; for (const m of u.alive) if ((m.sx >= lo && m.sx < lo + w) || (p === 3 && m.sx >= lo + w)) this.level(u, m, t + .5 + this.R() * (k.dis > .7 ? .5 : 3)); this.volleyDone(u, .25); this.ev.push({ e: 'platoon', u }); }
     }
     volleyDone(u, f) { u.volleys = Math.round((u.volleys + f) * 4) / 4; u.ammo -= f; u.fat = Math.min(100, u.fat + f * .25); }
     level(u, m, at) { m.fireAt = at; }
@@ -250,22 +294,22 @@
         if (run && e.inf && (e.fat > 35 || this.D.yieldAny) && R() < dt * .7 && this.D.yield && R() < this.D.yield[e.side][0]) this.surrender(e, 6); }
     }
     flee(u, dt) {
-      const t = this.t, T = this.T, F = u.flee || this.D.flee[u.side], e = this.nearest(u, 130, x => x.state === 'ok'), out = u.refuse || (u.kind === 'dragoon' && F.horseOut); let tx = F.x === undefined ? u.x * (F.pull || .85) : F.x + (u.idx % 5 - 2) * 16, tz = out ? F.out || F.z : F.z + (F.x === undefined ? 0 : (u.idx % 3 - 1) * 14), d = Math.hypot(tx - u.x, tz - u.z), rest = d < 26 && !F.exit && !out; if (T.cross.length) { if (!(u.viaT > t)) { u.viaT = t + 2; u.via = T.via(u.x, u.z, tx, tz); } if (u.via) { tx = u.via[0]; tz = u.via[1]; } } let dir = Math.atan2(tx - u.x, tz - u.z), v = rest ? 0 : u.k.run * (u.kind === 'dragoon' ? .8 : .78) * (1 - u.fat * .004) * Math.max(.35, T.drag(u.x, u.z));
-      if (T.wt[T.at(u.x + Math.sin(dir) * 7, u.z + Math.cos(dir) * 7)] === 1) for (const q of [.5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) if (T.wt[T.at(u.x + Math.sin(dir + q) * 8, u.z + Math.cos(dir + q) * 8)] !== 1) { dir += q; break; }
-      u.x += Math.sin(dir) * v * dt; u.z += Math.cos(dir) * v * dt; u.v = v; u.dir = dir; if (v) u.moving = t; u.fat = clamp(u.fat + (rest ? -dt * .2 : dt * .1), 0, 100); u.coh = 15;
+      const t = this.t, T = this.T, F = u.flee || this.D.flee[u.side], e = this.nearest(u, 130, x => x.state === 'ok'), out = u.refuse || (u.kind === 'dragoon' && F.horseOut); let tx = F.x === undefined ? u.x * (F.pull || .85) : F.x + (u.idx % 5 - 2) * 16, tz = out ? F.out || F.z : F.z + (F.x === undefined ? 0 : (u.idx % 3 - 1) * 14), d = Math.hypot(tx - u.x, tz - u.z), rest = d < 26 && !F.exit && !out; const w8 = rest ? null : this.steer(u, tx, tz); if (w8) { tx = w8[0]; tz = w8[1]; } let dir = Math.atan2(tx - u.x, tz - u.z), v = rest ? 0 : u.k.run * (u.kind === 'dragoon' ? .8 : .78) * (1 - u.fat * .004) * Math.max(.35, T.drag(u.x, u.z));
+      if (!w8 && T.wt[T.at(u.x + Math.sin(dir) * 7, u.z + Math.cos(dir) * 7)] === 1) for (const q of [.5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) if (T.wt[T.at(u.x + Math.sin(dir + q) * 8, u.z + Math.cos(dir + q) * 8)] !== 1) { dir += q; break; }
+      u.x += Math.sin(dir) * v * dt; u.z += Math.cos(dir) * v * dt; if (T.bh) T.push(u, 1.2); u.v = v; u.dir = dir; if (v) u.moving = t; this.trail(u); u.fat = clamp(u.fat + (rest ? -dt * .2 : dt * .1), 0, 100); u.coh = 15;
       const Y = this.D.yield ? this.D.yield[u.side] : [0, .03]; if (u.inf && e && e.d < 30 && e.u.active && (u.fat > 45 || this.D.yieldAny) && this.R() < dt * Y[1]) this.surrender(u, 4 + u.n * .06);
       if ((F.exit || out) && d < 40 || u.z > T.Z1 - 5 || u.z < T.Z0 + 60 && F.z < T.Z0 + 80 || u.x < T.X0 + 5 || u.x > T.X1 - 5) { this.leave(u); return; }
-      if (!u.refuse && t - u.routT > 35 && (!e || e.d > 120)) { u.mor = Math.min(u.base, u.mor); u.mor += dt * (1 + (Math.hypot(this.gen[u.owner].x - u.x, this.gen[u.owner].z - u.z) < 80 ? 2.5 : 0)) * (rest ? 2 : F.r ? F.r(u) : .5); if (u.mor > u.k.brk + 16 && u.n > u.n0 * .3) { u.state = 'ok'; u.h = F.h !== undefined ? F.h : u.home[2]; u.coh = 45; u.form = 'line'; u.formT = u.k.form; u.layout(); u.plan = null; u.first = true; if (u.broke < 2) this.say(u.side === this.opt.player ? 'good' : 'warn', u.name + ' have rallied.', u); } }
+      if (!u.refuse && t - u.routT > 35 && (!e || e.d > 120)) { u.mor = Math.min(u.base, u.mor); u.mor += dt * (1 + (Math.hypot(this.gen[u.owner].x - u.x, this.gen[u.owner].z - u.z) < 80 ? 2.5 : 0)) * (rest ? 2 : F.r ? F.r(u) : .5); if (u.mor > u.k.brk + 16 && u.n > u.n0 * .3) { u.state = 'ok'; u.h = F.h !== undefined ? F.h : u.home[2]; u.coh = 45; u.form = 'line'; u.formT = u.k.form; u.tr = null; u.layout(); u.plan = null; u.first = true; if (u.broke < 2) this.say(u.side === this.opt.player ? 'good' : 'warn', u.name + ' have rallied.', u); } }
     }
     leave(u) { u.fled += u.n; u.alive.forEach(m => m.st = 4); u.alive = []; u.state = 'gone'; this.ev.push({ e: 'left', u }); }
     /* Ranks that would stand in a wall, in a house or on the wrong side of a parapet close up behind the men who have room.
        Each man keeps his ordinary place in line (sx, sd); a halted unit near an obstacle gets a second one (fx, fd). */
     fit(u, snap) {
-      const key = Math.round(u.x * 2) + ',' + Math.round(u.z * 2) + ',' + Math.round(u.h * 20) + ',' + u.relay + ',' + u.form; if (u.fitK === key && !snap) return; u.fitK = key; u.fitted = false; if (u.kind === 'gun' || u.state !== 'ok') return;
+      const key = Math.round(u.x * 2) + ',' + Math.round(u.z * 2) + ',' + Math.round(u.h * 20) + ',' + u.relay + ',' + Math.round(u.shift) + ',' + u.form; if (u.fitK === key && !snap) return; u.fitK = key; u.fitted = false; if (u.kind === 'gun' || u.state !== 'ok') return;
       const T = this.T, c = Math.cos(u.h), s = Math.sin(u.h), R = u.width / 2 + u.depth + 6, L = []; for (const w of this.works) { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((u.x - w.a[0]) * dx + (u.z - w.a[1]) * dz) / l2, 0, 1); if (Math.hypot(u.x - w.a[0] - dx * t, u.z - w.a[1] - dz * t) < R) L.push([w.a[0], w.a[1], w.b[0], w.b[1], (WALL[w.k] || .6) + .3]); }
-      let near = L.length > 0; if (!near && T.bh) for (const b of T.builds) if (Math.hypot(b.x - u.x, b.z - u.z) < R + Math.hypot(b.w, b.d) / 2) { near = true; break; } if (!near) return;
+      let near = L.length > 0; if (!near && T.bh) for (const b of T.builds) if (Math.hypot(b.x - u.x, b.z - u.z) < R + Math.hypot(b.w, b.d) / 2) { near = true; break; } const wet = T.cross.length || T.def.sea !== undefined; if (wet && T.wt[T.at(u.x, u.z)] !== 1) T.each(u.x, u.z, R, k => { if (T.wt[k] === 1) near = true; }); if (!near) return;
       const pos = (x, d) => [u.x + c * x - s * d, u.z - s * x - c * d], side = (w, x, z) => (w[2] - w[0]) * (z - w[1]) - (w[3] - w[1]) * (x - w[0]);
-      const inside = (x, z) => { if (T.bh) { const m = { x, z }; if (T.push(m, .4)) return true; } for (const w of L) { const dx = w[2] - w[0], dz = w[3] - w[1], t = clamp(((x - w[0]) * dx + (z - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - w[0] - dx * t, z - w[1] - dz * t) < w[4]) return true; } return false; };
+      const inside = (x, z) => { if (wet && T.wt[T.at(x, z)] === 1) return true; if (T.bh) { const m = { x, z }; if (T.push(m, .4)) return true; } for (const w of L) { const dx = w[2] - w[0], dz = w[3] - w[1], t = clamp(((x - w[0]) * dx + (z - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - w[0] - dx * t, z - w[1] - dz * t) < w[4]) return true; } return false; };
       let back = 0; if (L.length) { while (back < 7 && inside(...pos(0, back))) back += .5; if (back >= 7) back = 0; } const [ax, az] = pos(0, back + .01), cut = (x, z) => { for (const w of L) if (side(w, ax, az) * side(w, x, z) < 0) { const o = [ax, az, x, z]; if (side(o, w[0], w[1]) * side(o, w[2], w[3]) < 0) return true; } return false; };
       const used = new Set(), cell = (x, z) => Math.round(x / .62) + ',' + Math.round(z / .62); for (const o of this.units) if (o !== u && o.side === u.side && o.state === 'ok' && (o.idx < u.idx || !snap) && o.moving < this.t - .3 && Math.hypot(o.x - u.x, o.z - u.z) < o.width / 2 + R) for (const m of o.alive) used.add(cell(m.x, m.z));
       const ok = (x, d) => { const [X, Z] = pos(x, d); return !inside(X, Z) && !cut(X, Z) && !used.has(cell(X, Z)); }, bad = []; for (const m of u.alive) { m.fx = m.sx; m.fd = m.sd + back; if (ok(m.fx, m.fd)) used.add(cell(...pos(m.fx, m.fd))); else bad.push(m); } if (!bad.length && !back) return;
@@ -273,15 +317,23 @@
       u.fitted = true; if (snap) for (const m of u.alive) { [m.x, m.z] = pos(m.fx, m.fd); m.h = u.h; }
     }
     men(u, dt) {
-      if (u.state === 'gone') return; const t = this.t, c = Math.cos(u.h), s = Math.sin(u.h), run = u.state === 'rout', mv = t - u.moving < .3, dis = (100 - u.coh) * .012, mh = u.back || run ? u.dir : u.h, fit = !mv && !run && !u.melee && (this.fit(u), u.fitted), vmax = Math.max(u.v * 1.45, u.kind === 'dragoon' ? 3 : 1.5) * (run ? 1.05 : 1), T = this.T, A = u.alive;
+      if (u.state === 'gone') return; this.squeeze(u); const t = this.t, c = Math.cos(u.h), s = Math.sin(u.h), run = u.state === 'rout', mv = t - u.moving < .3, dis = (100 - u.coh) * .012, mh = u.back || run ? u.dir : u.h, snake = !run && u.deep && u.tr && (mv ? !u.back || u.about : u.form === 'column'), fit = !mv && !run && !u.melee && !snake && (this.fit(u), u.fitted), vmax = Math.max(u.v * 1.45, u.kind === 'dragoon' ? 3 : 1.5) * (run ? 1.05 : 1), T = this.T, A = u.alive, nb = u.nb, out = this.tmp = this.tmp || [0, 0]; let lag = 0;
+      if (!snake && !run && (!mv || u.back) && u.tr && !(u.form === 'column')) u.tr = null;
+      const L = u.tr, e = snake ? Math.hypot(u.x - L[0][0], u.z - L[0][1]) : 0, pt = d => { const k = d - e; if (k <= 0) return [u.x, u.z]; const z9 = L.length - 1; if (k > z9 && z9 > 1) { const a = L[z9 - 1], b = L[z9], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [b[0] + (b[0] - a[0]) / l * (k - z9), b[1] + (b[1] - a[1]) / l * (k - z9)]; } const i = Math.min(L.length - 1, k | 0), a = L[i], b = L[Math.min(L.length - 1, i + 1)], f = k - (k | 0); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }, rows = snake ? {} : null;
       for (let i = 0; i < A.length; i++) { const m = A[i];
-        let sx = m.sx, sd = m.sd; if (fit) { sx = m.fx; sd = m.fd; } else if (run) { sx = sx * .8 + Math.sin(m.seed * 40) * 9; sd = (m.seed - .5) * 34; } else if (dis > .15) { sx += Math.sin(m.seed * 91 + t * .05) * dis * 1.6; sd += Math.sin(m.seed * 57 + 1) * dis * (u.ord.type === 'charge' ? 5 : 1.3); }
-        const tx = u.x + c * sx - s * sd, tz = u.z - s * sx - c * sd, dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz); let hh = mh, v = 0;
-        let shut = false; if (d > .06) { const cap = d > 6 ? vmax * 1.25 : vmax, st = Math.min(d, cap * dt * (d < 1 && !mv ? .7 : 1)); m.x += dx / d * st; m.z += dz / d * st; v = st / dt; if (T.bh && T.bh[T.at(m.x, m.z)] && T.push(m) && !mv) { v = 0; shut = true; } if (!mv && d > .8 && !shut || run || (u.back && mv)) hh = Math.atan2(dx, dz); }
+        let sx = m.sx, sd = m.sd, tx, tz, hm = mh; if (fit) { sx = m.fx; sd = m.fd; } else if (run) { sx = sx * .8 + Math.sin(m.seed * 40) * 9; sd = (m.seed - .5) * 34; } else if (dis > .15 && !u.cap) { sx += Math.sin(m.seed * 91 + t * .05) * dis * 1.6; sd += Math.sin(m.seed * 57 + 1) * dis * (u.ord.type === 'charge' ? 5 : 1.3); }
+        if (snake && sd > 1) { const k = Math.round(sd * 2); let p = rows[k]; if (!p) { const o = pt(sd), a = pt(Math.max(0, sd - 1.8)), b = pt(sd + 1.8), dx = a[0] - b[0], dz = a[1] - b[1], l = Math.hypot(dx, dz); p = rows[k] = l > .5 ? [o[0], o[1], dx / l, dz / l, Math.atan2(dx, dz)] : [o[0], o[1], s, c, u.h]; } tx = p[0] + p[3] * sx; tz = p[1] - p[2] * sx; if (mv) hm = p[4]; }
+        else { tx = u.x + c * sx - s * sd; tz = u.z - s * sx - c * sd; }
+        if (nb && mv && T.gap(tx, tz) < .5) { // his place in the ranks is inside a house: close in on the middle
+          for (let q = .7; q > -.1; q -= .35) { const X = u.x + (tx - u.x) * q, Z = u.z + (tz - u.z) * q; if (T.gap(X, Z) > .5) { tx = X; tz = Z; break; } } }
+        let gx = tx, gz = tz, off = 0; if (nb && T.round(nb, m.x, m.z, tx, tz, out)) { gx = out[0]; gz = out[1]; off = 1; } // go round the corner, not into the wall
+        const dx = gx - m.x, dz = gz - m.z, d = Math.hypot(dx, dz), D = off ? d + Math.hypot(tx - gx, tz - gz) : d; lag += D; let hh = hm, v = 0;
+        let shut = false; if (d > .06) { const cap = D > 6 ? vmax * 1.25 : vmax, st = Math.min(d, cap * dt * (D < 1 && !mv ? .7 : 1)); m.x += dx / d * st; m.z += dz / d * st; v = st / dt; if (nb && T.push(m) && !mv && !off) { v = 0; shut = true; } if ((!mv || off || D > 5) && D > .8 && !shut || run || (u.back && mv)) hh = Math.atan2(dx, dz); }
         m.v += (v - m.v) * Math.min(1, dt * 6); let w = wrap(hh - m.h); m.h += clamp(w, -5 * dt, 5 * dt);
         if (m.fireAt) { if (u.v > .3 && t < m.fireAt) m.fireAt = 0; else if (t >= m.fireAt) { m.fireAt = 0; this.shoot(u, m); } } }
+      u.lag = (nb || u.cap || snake) && A.length && !run ? lag / A.length : 0;
     }
-    ride(dt) { for (const c of this.couriers) { if (c.wait > 0) { c.wait -= dt; continue; } const u = c.u; if (!u.active) { c.done = 1; continue; } const dx = u.x - c.x, dz = u.z - c.z, d = Math.hypot(dx, dz), v = 8.6; c.h = Math.atan2(dx, dz); c.v = v; if (d < 9) { c.done = 1; if (u.pend && u.pend.rider === c) { this.apply(u, c.ord); this.ev.push({ e: 'deliver', u }); } } else { c.x += dx / d * v * dt; c.z += dz / d * v * dt; } } if (this.couriers.some(c => c.done)) this.couriers = this.couriers.filter(c => !c.done); }
+    ride(dt) { for (const c of this.couriers) { if (c.wait > 0) { c.wait -= dt; continue; } const u = c.u; if (!u.active) { c.done = 1; continue; } let dx = u.x - c.x, dz = u.z - c.z; const d = Math.hypot(dx, dz), v = 8.6; if (c.k === undefined) { c.k = -1; c.idx = 0; c.wayT = 0; } const p = d > 12 ? this.steer(c, u.x, u.z) : null; if (p) { dx = p[0] - c.x; dz = p[1] - c.z; const e = Math.hypot(dx, dz) || 1; dx *= d / e; dz *= d / e; } c.h = Math.atan2(dx, dz); c.v = v; if (d < 9) { c.done = 1; if (u.pend && u.pend.rider === c) { this.apply(u, c.ord); this.ev.push({ e: 'deliver', u }); } } else { c.x += dx / d * v * dt; c.z += dz / d * v * dt; } } if (this.couriers.some(c => c.done)) this.couriers = this.couriers.filter(c => !c.done); }
     fly(dt) { for (const b of this.balls) { const st = b.v * dt, s = Math.sin(b.h), c = Math.cos(b.h), a = b.d, e = a + st; if (e > b.graze - 25 && b.e > 0) { const n = this.ray(b.x, b.z, b.h, Math.max(a, b.graze - 25), e, .5, Math.ceil(b.e * 4), 'ball'); b.hits += n; b.e -= n * .24; } b.d = e; if (a < b.graze && e >= b.graze) this.ev.push({ e: 'graze', x: b.x + s * b.graze, z: b.z + c * b.graze, h: b.h }); if (e > b.graze) { b.v = Math.max(40, b.v - 230 * dt); } const k = b.d < b.graze ? 1 - b.d / b.graze : Math.abs(Math.sin((b.d - b.graze) / 60 * PI)) * .5 * Math.max(0, 1 - (b.d - b.graze) / 330); b.y = .35 + k * (b.d < b.graze ? 1.4 : 1.3); if (b.d > b.max || b.e <= 0) { b.done = 1; this.ev.push({ e: 'graze', x: b.x + s * b.d, z: b.z + c * b.d, h: b.h, end: 1 }); } } this.balls = this.balls.filter(b => !b.done); }
     peril(dt) { // the player's general cannot be killed, but his staff will not let him stay under fire
       const s = this.opt.player, g = this.gen[s]; let p = 0; for (const e of this.units) if (e.side !== s && e.state === 'ok' && e.n) { const d = Math.hypot(e.x - g.x, e.z - g.z) - e.width * .35; if (d < 28) p += .3; else if (d < 75 && e.gap < 100 && e.inf) p += .035; } this.danger = clamp((this.danger || 0) + (p ? p : -.12) * dt * .5, 0, 1.05); if (this.danger >= 1) { this.danger = 0; this.ev.push({ e: 'aides' }); }
