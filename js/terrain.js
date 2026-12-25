@@ -18,9 +18,11 @@
       for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { const x = this.X0 + i * C, z = this.Z0 + j * C; this.h[j * this.nx + i] = this.raw(x, z); }
       for (const c of this.creeks) this.carve(c); this.cross = def.cross || []; // fords and bridges: {x, z, r, h (heading across), bridge}
       if (def.sea !== undefined) for (let k = 0; k < N; k++) if (this.h[k] < def.sea) this.wt[k] = 1;
-      for (const f of this.cross) this.each(f.x, f.z, f.r + 26, (k, x, z) => { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 3 && this.wt[k] === 1) this.wt[k] = f.bridge ? 3 : 2; });
+      for (const f of this.cross) this.each(f.x, f.z, f.r + 26, (k, x, z) => { const on = this.onDeck(f, x, z, 3); if (on && this.wt[k] === 1) this.wt[k] = f.bridge ? 3 : 2; });
       if (def.after) def.after(this); this.box = {}; this.builds = def.buildings ? def.buildings(this) : []; if (this.builds.length) this.raise(); this.trees = this.plant();
     }
+    /* is this spot on a ford or bridge? A bridge with bw set is a straight deck bw yards to each side of its middle; anything else is a round patch */
+    onDeck(f, x, z, pad) { const dx = x - f.x, dz = z - f.z; if (!f.bw) return Math.hypot(dx, dz) < f.r + pad; const c = Math.cos(f.h), s = Math.sin(f.h); return Math.abs(dx * s + dz * c) < f.r + pad + 3 && Math.abs(dx * c - dz * s) < f.bw + Math.min(2, pad); }
     each(x, z, r, f) { const C = this.cell, i0 = Math.max(0, Math.floor((x - r - this.X0) / C)), i1 = Math.min(this.nx - 1, Math.ceil((x + r - this.X0) / C)), j0 = Math.max(0, Math.floor((z - r - this.Z0) / C)), j1 = Math.min(this.nz - 1, Math.ceil((z + r - this.Z0) / C)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * this.nx + i, this.X0 + i * C, this.Z0 + j * C); }
     carve(c) { const best = new Map(); for (let q = 0; q < c.L.length - 1; q++) { const [ax, az] = c.L[q]; this.each(ax, az, c.w / 2 + c.bank + 16, (k, x, z) => { const [d, t] = toLine([c.L[q], c.L[q + 1]], x, z), o = best.get(k); if (!o || d < o[0]) best.set(k, [d, c.y[q] + (c.y[q + 1] - c.y[q]) * t]); }); } for (const [k, [d, y]] of best) { const hw = c.w / 2, s = smooth(hw * .75, hw + c.bank, d); this.h[k] = (y - .75) * (1 - s) + this.h[k] * s; if (d < hw + .5) this.wt[k] = 1; } }
     raise() { // buildings block sight and movement
@@ -86,7 +88,7 @@
     }
     wet(x, z) { return this.wt[this.at(x, z)]; } // 0 land, 1 deep water, 2 ford, 3 bridge
     /* where feet stand: bridges carry men above the water */
-    foot(x, z) { const y = this.height(x, z); if (this.cross.length && this.wt[this.at(x, z)] === 3) for (const c of this.cross) if (c.bridge && Math.hypot(x - c.x, z - c.z) < c.r + 6) return Math.max(y, c.y || y); return y; }
+    foot(x, z) { const y = this.height(x, z); if (this.cross.length && this.wt[this.at(x, z)] === 3) for (const c of this.cross) if (c.bridge && (c.bw ? this.onDeck(c, x, z, 3) : Math.hypot(x - c.x, z - c.z) < c.r + 6)) return Math.max(y, c.y || y); return y; }
     roadX(z) { return 22 * Math.sin(z / 170 + .4) + 9 * Math.sin(z / 67) - 8; }
     /* distance to the nearest road or bank, worked out once on a two-yard grid and read off after that */
     field(list, off, far) {

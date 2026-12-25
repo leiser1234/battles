@@ -3,7 +3,7 @@
   const T_ = G.Terrain ? { Terrain: G.Terrain, mulberry: G.mulberry, toLine: G.toLine } : require('./terrain.js');
   const PI = Math.PI, TAU = PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const wrap = a => { a = (a + PI) % TAU; if (a < 0) a += TAU; return a - PI; };
-  const WALL = { earth: 2.5, fleche: 1.7, rail: .6, stone: .6 }; // half the thickness of each kind of work, in yards
+  const WALL = { earth: 2.5, fleche: 1.7, rail: .6, stone: .6, fence: .45, log: 1.1, abatis: 1.6 }; // half the thickness of each kind of work, in yards
   const SIDE = { us: 'American', gb: 'British' }, INF = 1e9, FOE = { us: 'gb', gb: 'us' };
 
   function segGap(a, b) { // shortest distance between two unit fronts; also returns the point on b
@@ -55,6 +55,8 @@
     }
     snap(m) { const c = Math.cos(this.h), s = Math.sin(this.h); m.x = this.x + c * m.sx - s * m.sd; m.z = this.z - s * m.sx - c * m.sd; m.h = this.h; }
     get deep() { return this.kind !== 'gun' && this.depth > 9; }
+    /* start the battle with fewer men: losses carried over from an earlier stage */
+    trim(k) { k = Math.min(k, this.n - 4); if (k <= 0) return; this.alive.length -= k; this.men = this.alive.slice(); this.n0 = this.alive.length; this.layout(true); }
     place(x, z, h) { this.tr = null; this.way = null; this.cap = 0; this.shift = 0; this.x = x; this.z = z; if (h !== undefined) this.h = h; this.alive.forEach(m => this.snap(m)); }
   }
 
@@ -186,7 +188,7 @@
       u.cov = 0; u.wk = null; if (u.kind === 'dragoon' || u.state !== 'ok') return; for (const w of this.works) { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1, t = ((u.x - w.a[0]) * dx + (u.z - w.a[1]) * dz) / (L * L); if (t < -.12 || t > 1.12) continue; const off = ((u.x - w.a[0]) * dz - (u.z - w.a[1]) * dx) / L; if (Math.abs(off) < 7 && w.cover > u.cov) { u.cov = w.cover; u.wk = w; } }
       if (u.kind === 'gun') u.cov *= .8;
     }
-    atWall(x, z) { let b = 1e9, W = null; for (const w of this.works) { const d = T_.toLine([w.a, w.b], x, z)[0]; if (d < b) { b = d; W = w; } } return b < 5 ? W : null; }
+    atWall(x, z) { let b = 1e9, W = null; for (const w of this.works) { if (w.k === 'trees') continue; const d = T_.toLine([w.a, w.b], x, z)[0]; if (d < b) { b = d; W = w; } } return b < 5 ? W : null; }
     startSurr(u) { if (u.giveUp) return; u.giveUp = 1; this.say(u.side === this.opt.player ? 'bad' : 'good', u.name + ' ground their arms and ask for quarter.', u); this.ev.push({ e: 'surr', u }); }
     mood(u) { // where morale is heading
       const g = this.gen[u.owner], gd = Math.hypot(g.x - u.x, g.z - u.z), loss = 1 - (u.n - u.strain) / u.n0; if (u.strain && this.t - u.lossT > 60) u.strain *= .996; let m = u.base - loss * 62 - u.fat * .2 + (gd < 70 ? 9 : 0) - (1 - u.off) * 14, sup = 0, flank = 0;
@@ -228,7 +230,7 @@
       const f = v > k.quick * 1.15 ? .17 : v > k.common * 1.1 ? .032 : .008; u.fat = clamp(u.fat + f * dt * (u.kind === 'dragoon' ? .6 : 1), 0, 100);
       const rough = Math.min(.6, 1 - T.drag(u.x, u.z)), floor = v > k.quick * 1.15 ? 35 : 78; if (u.coh > floor || (rough > .1 && u.coh > 40)) u.coh -= dt * ((v > k.quick * 1.15 ? 1.5 : .12) + rough * 2.6) * (1.4 - k.dis * .7);
       // men who think they have won outrun their officers
-      if (u.inf && near && near.u.active && near.u.back && near.d < 85 && t > u.steady && u.ord.type !== 'fallback' && (k.dis * u.q < .95)) { if (this.R() < dt * .035 * (1.25 - k.dis * u.q) * 2) { this.apply(u, { type: 'charge', tgt: near.u }); u.wild = 1; if (!this.flags['wild' + u.id]) { this.flags['wild' + u.id] = 1; this.say(u.side === this.opt.player ? 'warn' : 'info', u.name + ' break ranks to chase the retreating line.', u); } } }
+      if (u.inf && !this.D.skirmish && near && near.u.active && near.u.back && near.d < 85 && t > u.steady && u.ord.type !== 'fallback' && (k.dis * u.q < .95)) { if (this.R() < dt * .035 * (1.25 - k.dis * u.q) * 2) { this.apply(u, { type: 'charge', tgt: near.u }); u.wild = 1; if (!this.flags['wild' + u.id]) { this.flags['wild' + u.id] = 1; this.say(u.side === this.opt.player ? 'warn' : 'info', u.name + ' break ranks to chase the retreating line.', u); } } }
     }
     /* Which way to go: null when the straight way is open, or the next turning point round the houses and water. */
     steer(u, X, Z) {
@@ -292,7 +294,7 @@
         if (!u.shock && g < (u.kind === 'dragoon' ? 40 : 26) && e.state === 'ok') { u.shock = 1; const back = Math.abs(wrap(Math.atan2(u.x - e.x, u.z - e.z) - e.h)) > 1.35 && !e.back || (e.back && !e.planned), tired = e.fat * .16, r = clamp(u.n / Math.max(20, e.n), .45, 1.6); let s = u.kind === 'dragoon' ? 15 : 17 * Math.max(.35, u.k.bay); if (e.cov) s *= e.ammo > .6 ? (1 - e.cov * .75) * (e.k.bay > .5 ? 1 : .52) : 1.3; s *= r * (.4 + .6 * u.coh / 100) * u.q * (back ? 1.8 : 1) * (1.65 - e.coh / 100) * (e.k.bay > .5 ? 1 : 1.75); if (u.kind === 'dragoon' && e.k.bay > .5 && e.coh > 60 && !back) { s *= .3; u.mor -= 18; } if (u.abT !== undefined && t - u.abT < 40) s *= e.coh < 65 ? 1.7 : 1.05; if (u.led !== undefined && t - u.led < 2) { s *= 1.22; u.mor += 4; } e.mor -= s + tired; u.mor -= clamp((e.coh - 55) * .12, 0, 6) * (e.kind === 'dragoon' ? .5 : 1); this.ev.push({ e: 'charge', u, tgt: e }); }
         if (g < (this.kept(u, e) ? 4.6 : 2.4) && e.n) { u.melee = e; u.meleeT = t; } }
       if (u.melee) { const e = u.melee; if (!e.n || e.state === 'surr' || t - u.meleeT > 2.2) { u.melee = null; return; }
-        const run = e.state === 'rout'; const back = Math.abs(wrap(Math.atan2(u.x - e.x, u.z - e.z) - e.h)) > 1.35, eng = Math.min(u.n, e.n * 1.6 + 12, 75), R = this.R; let rate = .0085 * eng * (.4 + .6 * u.coh / 100) * u.q * (1 - u.fat * .004) * (u.k.bay > .5 || u.kind === 'dragoon' ? 1 : .45); if (u.kind === 'dragoon') rate *= run || back || e.coh < 50 ? 1.5 : .55; if (run) rate *= u.kind === 'dragoon' ? .4 : .16; const hold = !run && this.kept(u, e) ? (e.cov > .55 ? .16 : .4) : 1; rate *= hold; // men with powder behind a wall keep the attackers outside it
+        const run = e.state === 'rout'; const back = Math.abs(wrap(Math.atan2(u.x - e.x, u.z - e.z) - e.h)) > 1.35, eng = Math.min(u.n, e.n * 1.6 + 12, 75), R = this.R; let rate = .0085 * eng * (.4 + .6 * u.coh / 100) * u.q * (1 - u.fat * .004) * (u.k.bay > .5 || u.kind === 'dragoon' ? 1 : .45); if (u.kind === 'dragoon') rate *= run || back || e.coh < 50 ? 1.5 : .55; if (run) rate *= u.kind === 'dragoon' ? .4 : .16; const hold = !run && this.kept(u, e) ? (e.cov > .55 ? .16 : .4) : 1; rate *= hold * (this.D.melee || 1); // men with powder behind a wall keep the attackers outside it
         let c = rate * dt; while (R() < c) { c--; const v = this.victim(e, u.x, u.z, u.h); if (v) this.hit(v, u.kind === 'dragoon' ? 'sabre' : 'bayonet', Math.sin(u.h), Math.cos(u.h)); }
         if (!run) { e.mor -= dt * (back ? 1.7 : .75) * clamp(eng / Math.max(25, e.n), .3, 1.2) * (hold < 1 ? hold * .6 : 1); e.coh -= dt * 1.2 * hold; if (hold === 1) { if (!e.melee && e.state === 'ok') { e.melee = u; e.meleeT = t; } else if (e.melee === u) e.meleeT = t; } else u.mor -= dt * 1.3 * (1 - hold); } u.coh -= dt * .8; u.fat = Math.min(100, u.fat + dt * .13); if (R() < dt * 3) this.ev.push({ e: 'clash', u });
         if (run && e.inf && (e.fat > 35 || this.D.yieldAny) && R() < dt * .7 && this.D.yield && R() < this.D.yield[e.side][0]) this.surrender(e, 6); }
@@ -329,7 +331,7 @@
        Each man keeps his ordinary place in line (sx, sd); a halted unit near an obstacle gets a second one (fx, fd). */
     fit(u, snap) {
       const key = Math.round(u.x * 2) + ',' + Math.round(u.z * 2) + ',' + Math.round(u.h * 20) + ',' + u.relay + ',' + Math.round(u.shift) + ',' + u.form; if (u.fitK === key && !snap) return; u.fitK = key; u.fitted = false; if (u.kind === 'gun' || u.state !== 'ok') return;
-      const T = this.T, c = Math.cos(u.h), s = Math.sin(u.h), R = u.width / 2 + u.depth + 6, L = []; for (const w of this.works) { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((u.x - w.a[0]) * dx + (u.z - w.a[1]) * dz) / l2, 0, 1); if (Math.hypot(u.x - w.a[0] - dx * t, u.z - w.a[1] - dz * t) < R) L.push([w.a[0], w.a[1], w.b[0], w.b[1], (WALL[w.k] || .6) + .3]); }
+      const T = this.T, c = Math.cos(u.h), s = Math.sin(u.h), R = u.width / 2 + u.depth + 6, L = []; for (const w of this.works) { if (w.k === 'trees') continue; const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((u.x - w.a[0]) * dx + (u.z - w.a[1]) * dz) / l2, 0, 1); if (Math.hypot(u.x - w.a[0] - dx * t, u.z - w.a[1] - dz * t) < R) L.push([w.a[0], w.a[1], w.b[0], w.b[1], (WALL[w.k] || .6) + .3]); }
       let near = L.length > 0; if (!near && T.bh) for (const b of T.builds) if (Math.hypot(b.x - u.x, b.z - u.z) < R + Math.hypot(b.w, b.d) / 2) { near = true; break; } const wet = T.cross.length || T.def.sea !== undefined; if (wet && T.wt[T.at(u.x, u.z)] !== 1) T.each(u.x, u.z, R, k => { if (T.wt[k] === 1) near = true; }); if (!near) return;
       const pos = (x, d) => [u.x + c * x - s * d, u.z - s * x - c * d], side = (w, x, z) => (w[2] - w[0]) * (z - w[1]) - (w[3] - w[1]) * (x - w[0]);
       const inside = (x, z) => { if (wet && T.wt[T.at(x, z)] === 1) return true; if (T.bh) { const m = { x, z }; if (T.push(m, .4)) return true; } for (const w of L) { const dx = w[2] - w[0], dz = w[3] - w[1], t = clamp(((x - w[0]) * dx + (z - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - w[0] - dx * t, z - w[1] - dz * t) < w[4]) return true; } return false; };
@@ -364,7 +366,7 @@
       const s = this.opt.player, g = this.gen[s]; let p = 0; for (const e of this.units) if (e.side !== s && e.state === 'ok' && e.n) { const d = Math.hypot(e.x - g.x, e.z - g.z) - e.width * .35; if (d < 28) p += this.bold ? .05 : .3; else if (d < 75 && e.gap < 100 && e.inf) p += this.bold ? .02 : .035; } this.danger = clamp((this.danger || 0) + (p ? p : -.12) * dt * .5, 0, 1.05); if (this.danger >= 1) { this.danger = 0; this.ev.push({ e: 'aides' }); }
     }
     tally(s) { const r = { killed: 0, wounded: 0, captured: 0, fled: 0, start: 0, left: 0 }; for (const u of this.units) if (u.side === s) { const f = 1 - 1 / (this.D.per || 1); r.killed += u.killed - (u.ownK || 0) * f; r.wounded += u.wounded - (u.ownW || 0) * f; r.captured += u.capt; r.fled += u.fled; r.start += u.n0; r.left += u.n; } return r; }
-    power(s) { let a = 0, b = 0; for (const u of this.units) if (u.side === s && u.inf) { const w = u.role === 'militia' || u.role === 'skirmish' ? .35 : 1; a += u.n0 * w; if (u.state === 'ok' && !u.giveUp) b += u.n * w * clamp((u.mor - 10) / 40, .2, 1); } return b / a; }
+    power(s) { let a = 0, b = 0; for (const u of this.units) if (u.side === s && u.inf && !(this.D.fresh && u.later !== undefined)) { const w = u.role === 'militia' || u.role === 'skirmish' ? .35 : 1; a += u.n0 * w; if (u.state === 'ok' && !u.giveUp) b += u.n * w * clamp((u.mor - 10) / 40, .2, 1); } return b / a; }
     judge() {
       const us = this.power('us'), gb = this.power('gb'); this.pw = { us, gb }; if (this.D.judge) { this.D.judge(this, us, gb); if (this.over) return; }
       const lim = this.D.limit || 3300; if (this.t > lim || (this.D.stale !== 0 && this.t > 1500 && this.t - (this.lastHit || 0) > (this.D.stale || 270))) { const w = this.D.late ? this.D.late(this, us, gb) : us > gb ? 'us' : 'gb'; this.finish(w, this.D.spent[w]); }
