@@ -23,6 +23,8 @@
       this.now = o; if (Object.values(o).some(v => v > .5) || this.lx || this.ly || this.rx || this.ry) this.used = true;
     },
     held(n) { return (this.now[n] || 0) > .4; }, val(n) { return this.now[n] || 0; }, hit(n) { return (this.now[n] || 0) > .5 && !((this.was[n] || 0) > .5); }, take(n) { const h = this.hit(n); if (h) this.was[n] = 1; return h; },
+    /* a quick press or a held one, told apart when it is known which */
+    press(n) { const h = this.hd || (this.hd = {}), t = performance.now(); if (this.hit(n)) { h[n] = t; return ''; } if (!h[n]) return ''; if (this.held(n)) { if (t - h[n] > 380) { h[n] = 0; return 'hold'; } return ''; } const d = t - h[n]; h[n] = 0; return d < 2000 ? 'tap' : ''; },
     rumble(s, ms) { if (!cfg.rumble || !this.used || !this.pad) return; try { const v = this.pad.vibrationActuator; if (v && v.playEffect) { const q = v.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(s, 0, 1), weakMagnitude: clamp(s * .8, 0, 1) }); if (q && q.catch) q.catch(() => { }); } else if (this.pad.hapticActuators && this.pad.hapticActuators[0]) this.pad.hapticActuators[0].pulse(clamp(s, 0, 1), ms); } catch (e) { } },
     /* move the highlight between the buttons of whatever sheet is on top */
     nav(box, stick) {

@@ -64,6 +64,7 @@
     b.set(S.wood, 10, 26).box(0, 0, 0, .03, .03, 1.3); b.set(S.brass, 10, 26).box(0, 0, .68, .05, .06, .06); b.set(S.flag, 10, 26).box(0, .03, .72, .03, .03, .03);
     b.set(S.wood, 10, 28).box(0, 0, .6, .035, .035, 3); // colour staff; the cloth waves in the shader
     { const n = near ? 8 : 4; for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const z0 = 2.05 - j * .33, z1 = z0 - .33, y0 = -(i / n) * 1.45, y1 = -((i + 1) / n) * 1.45; const cant = i < n * .38 && j < 2; b.set(cant ? S.trim : S.flag, 12, 28); b.quad([0, y0, z0], [0, y1, z0], [0, y1, z1], [0, y0, z1], [1, 0, 0]).quad([0, y0, z1], [0, y1, z1], [0, y1, z0], [0, y0, z0], [-1, 0, 0]); } }
+    b.set(S.steel, 10, 30).box(0, .02, .16, .022, .022, .24); b.set(S.wood, 10, 30).box(0, 0, .08, .026, .035, .18).box(0, -.05, -.03, .028, .11, .04, .5);
     b.set(S.brass, 10, 29).loft([[0, 0, -.05, .035, .035], [0, 0, .3, .045, .045], [0, 0, .5, .05, .05]], 7, 'z');
     return b.done();
   }
@@ -117,6 +118,8 @@
   row('ranger', { coat: '#3a5a34', face: C.white, H: 3, B: 13, trim: C.white, flag: '#e8e2d2', belt: C.black, W: 21 });
   /* ---- generals, colors, townspeople ---- */
   row('off_ne', { coat: '#8b8468', face: '#5c573f', legs: '#9b917c', vest: '#d8d0bc', H: 2, B: 12, hat: '#4b3f30', W: 24, belt: '#4a3b29' }); row('off_red', { coat: C.scar, face: C.blue, legs: C.white, vest: C.white, W: 27, trim: C.brass, H: 1 }); row('off_rall', { coat: HB, face: C.red, legs: C.white, vest: C.white, W: 24, trim: C.brass, H: 1, hair: '#e2ddd0' }); row('rid_ne', { coat: '#5f6a6a', face: '#4b5454', legs: '#8a7c62', W: 27, H: 1, trim: C.black }); row('rid_hes', { coat: HB, face: C.red, legs: C.buff, W: 27, H: 1 });
+  // a general with a weapon in his hand, seen from behind: sword, pistol, musket and bayonet, plain musket or rifle
+  for (const n of ['off_us', 'off_gb', 'off_ne', 'off_red', 'off_rall']) for (const [k, w] of [['_s', 24], ['_p', 30], ['_m', 21], ['_n', 22]]) row(n + k, Object.assign({}, LIST[ROWS[n]], { W: w }));
   const fl = (n, coat, face, flag, trim, o) => row(n, Object.assign({ coat, face, W: 28, flag, trim }, o)); fl('fl_5', C.scar, '#5f7a48', '#5f7a48', '#a8332c'); fl('fl_52', C.scar, C.buff, '#c3ae84', '#a8332c', { legs: C.buff }); fl('fl_38', C.scar, '#c9a94a', '#c9a94a', '#a8332c'); fl('fl_43', C.scar, C.white, '#d9d3c4', '#a8332c'); fl('fl_47', C.scar, C.white, '#d9d3c4', '#22335c'); fl('fl_mar', C.scar, C.white, '#d9d3c4', '#a8332c'); fl('fl_rall', HB, C.red, '#d8d2c2', '#b8934a', { H: 8, vest: C.red }); fl('fl_loss', HB, '#c4642c', '#4d6b4a', '#b8934a', { H: 8, vest: '#c4642c' }); fl('fl_knyp', HB, C.black, '#2b2b30', '#b8934a', { H: 8, vest: C.black });
   [['#4a4a4c', '#2d2d30', 11, 1], ['#6b513a', '#4f3b28', 12, 2], ['#5d6660', '#454d48', 11, 1]].forEach((c, i) => row('civ_m' + i, { coat: c[0], face: c[1], legs: '#6d6350', hat: '#1f1b18', B: c[2], H: c[3], W: 27, belt: c[0], trim: '#1f1b18' })); [['#5b6472', '#e0dacb'], ['#7a5a48', '#d8d0bc'], ['#6d6d5a', '#e0dacb'], ['#7d4a42', '#d8d0bc']].forEach((c, i) => row('civ_w' + i, { coat: c[0], face: c[1], vest: c[1], legs: c[0], hat: '#ded8c8', trim: '#ded8c8', B: 14, H: 6, W: 27, belt: c[0] }));
   /* which rows each unit look draws from, and the gun crews' [sponge, match, others] */

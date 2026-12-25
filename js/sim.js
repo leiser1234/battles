@@ -80,7 +80,7 @@
       const src = from || null; const out = [];
       for (const u of units) {
         if (!u.active) continue; const ord = Object.assign({}, o, o.offs ? { x: o.x + o.offs[u.id][0], z: o.z + o.offs[u.id][1] } : {}); delete ord.offs; if (o.spots) { const s = o.spots[u.id]; ord.x = s[0]; ord.z = s[1]; ord.h = s[2]; delete ord.spots; }
-        const d = src ? Math.hypot(u.x - src.x, u.z - src.z) : 0; this.couriers = this.couriers.filter(c => c.u !== u);
+        const d = src ? Math.max(0, Math.hypot(u.x - src.x, u.z - src.z) - (this.opt.player ? u.width * .3 : 0)) : 0; this.couriers = this.couriers.filter(c => c.u !== u);
         if (!src || d < 60) { u.pend = null; if (src) { u.pend = { ord, at: this.t + .8 }; } else this.apply(u, ord); }
         else { const c = { x: src.x + 5 + out.length * 2.5, z: src.z + (u.owner === 'us' ? -2 : 2), u, ord, h: 0, v: 0, wait: 3 + this.R() * 2, side: u.owner, seed: this.R() }; this.couriers.push(c); u.pend = { ord, rider: c }; }
         out.push(u);
@@ -91,7 +91,9 @@
       if (o.type === 'hold') { u.ord = { type: 'hold' }; u.steady = this.t + 40; u.hT = undefined; u.dirty = 9; return; }
       if (o.type === 'range') { u.hold = o.r; u.fireNow = 0; return; }
       if (o.type === 'form') { if (u.form !== o.form && u.kind !== 'gun') { u.form = o.form; u.formT = u.k.form * (o.form === 'column' ? .5 : 1); u.layout(); } return; }
-      if (o.type === 'fire') { u.fireNow = 1; u.hold = Math.max(u.hold, 90); return; }
+      if (o.type === 'fire') { // after "hold your fire", every loaded piece goes off together on the word
+        if (u.wait) { u.wait = 0; if (u.gap < 160) { u.hold = Math.max(u.hold, Math.min(160, u.gap + 12)); u.fireNow = 2; if (this.t - (u.lastF === undefined ? -99 : u.lastF) > u.k.reload) { u.pt.fill(this.t); u.heldT = this.t; } } return; } u.fireNow = 1; u.hold = Math.max(u.hold, 90); return; }
+      if (o.type === 'still') { if (u.inf) { u.wait = this.t || .1; u.fireNow = 0; for (const m of u.alive) m.fireAt = 0; } return; }
       if (o.type === 'shot') { u.shot = o.shot; return; }
       if (o.type === 'about') { // face the enemy and give one volley together
         const f = this.nearest(u, 160); if (f) u.h = Math.atan2(f.pt.x - u.x, f.pt.z - u.z); u.ord = { type: 'hold' }; u.back = 0; u.layout(); u.fireNow = 2; u.hold = Math.max(35, Math.min(u.hold, 60)); u.pt.fill(this.t + 1.6); u.abT = this.t; u.coh = Math.max(u.coh, 70); u.steady = this.t + 25;
@@ -115,12 +117,12 @@
     }
     canSee(s, u) { return u.side === s || this.seen[s + u.id].now; }
     /* ---- harm ---- */
-    hit(m, cause, dx, dz) {
+    hit(m, cause, dx, dz, own) {
       if (m.st) return; this.lastHit = this.t; const u = m.u, R = this.R;
-      const nv = this.D.nerve && this.D.nerve[u.side]; if (nv && R() > 1 / nv) { u.strain += u.kind === 'gun' ? .12 : 1; u.mor -= 105 / Math.max(40, u.n0) * (u.kind === 'dragoon' ? 1.5 : u.kind === 'gun' ? .4 : 1); u.coh -= 45 / Math.max(40, u.n0); u.lossT = this.t; return; } // where one figure is ten men, most near misses only shake a brigade
+      const nv = this.D.nerve && this.D.nerve[u.side]; if (nv && !own && R() > 1 / nv) { u.strain += u.kind === 'gun' ? .12 : 1; u.mor -= 105 / Math.max(40, u.n0) * (u.kind === 'dragoon' ? 1.5 : u.kind === 'gun' ? .4 : 1); u.coh -= 45 / Math.max(40, u.n0); u.lossT = this.t; return; } // where one figure is ten men, most near misses only shake a brigade
       u.alive.splice(u.alive.indexOf(m), 1); u.dirty++;
       const big = cause === 'ball', kill = R() < (this.D.mortal ? this.D.mortal[u.side] : big ? .6 : cause === 'sabre' ? .26 : .33); m.st = kill ? 1 : 2; m.fall = this.t; m.dir = Math.atan2(dx, dz); m.blood = .4 + R() * .6; m.crawl = !kill && R() < .55 ? 1 : 0; m.x0 = m.x; m.z0 = m.z; if (big && R() < .8) m.miss = [1, 2, 4, 8, 4, 8][R() * 6 | 0]; else if (cause === 'case' && R() < .15) m.miss = R() < .5 ? 1 : 4;
-      if (kill) u.killed++; else u.wounded++; if (m.horse) { if (R() < .45) { m.horse = 2; u.horsesDown++; } else m.horse = 3; m.hx = m.x; m.hz = m.z; m.hh = m.h; }
+      if (kill) u.killed++; else u.wounded++; if (own) kill ? u.ownK = (u.ownK || 0) + 1 : u.ownW = (u.ownW || 0) + 1; if (m.horse) { if (R() < .45) { m.horse = 2; u.horsesDown++; } else m.horse = 3; m.hx = m.x; m.hz = m.z; m.hh = m.h; }
       this.ev.push({ e: 'hit', m, cause, dx, dz });
       const n0 = Math.max(40, u.n0); u.mor -= 100 / n0 * (u.kind === 'dragoon' ? 1.5 : u.kind === 'gun' ? .4 : 1.05); u.coh -= 45 / n0; u.lossT = this.t;
       if (R() < .045 * (cause === 'rifle' ? 2.2 : 1)) { u.off = Math.max(0, u.off - .2); u.mor -= 4; u.coh -= 8; }
@@ -131,7 +133,7 @@
       const t = u.tgt; if (this.D.misfire && this.R() < this.D.misfire[u.side]) { m.loadT = this.t; m.loadD = u.k.reload * 1.1; this.ev.push({ e: 'snap', m }); return; } m.loadT = this.t; m.loadD = u.k.reload * (.85 + m.seed * .5) * (1 + u.fat * .004); u.shots++; u.smoke = Math.min(1, u.smoke + 1.1 / Math.max(40, u.n)); this.ev.push({ e: 'shot', m, w: u.k.weapon }); if (!t || !t.n) return;
       const d = Math.max(3, u.gap + (m.sd || 0)), rifle = u.k.weapon === 'rifle'; let p = rifle ? .062 * Math.exp(-d / 170) : .115 * Math.exp(-d / 40);
       p *= (.5 + .5 * u.coh / 100) * (1 - u.fat * .0035) * (1 - .4 * u.smoke) * (u.kind === 'militia' ? .85 : 1) * u.q * this.aim[u.side] * (1 - t.cov) * (1 + u.cov * .45); if (m.vol && u.cov && d < 60) p *= 1.9; m.vol = 0; // the first volley from behind a wall is aimed and rested
-      if (u.abT !== undefined && this.t - u.abT < 6) p *= t.coh < 65 ? 2.2 : 1.25; // muskets held for one close, aimed volley
+      if (u.heldT !== undefined && this.t - u.heldT < 4) p *= 1.2; if (u.abT !== undefined && this.t - u.abT < 6) p *= t.coh < 65 ? 2.2 : 1.25; // muskets held for one close, aimed volley
       p *= (t.form === 'open' ? .5 : t.form === 'column' ? 1.2 : 1) * (t.kind === 'dragoon' ? 1.25 : t.kind === 'gun' ? .35 : 1); if (t.state === 'rout') p *= .5;
       if (this.R() < p) { const v = this.victim(t, m.x, m.z, m.h); if (v) this.hit(v, u.k.weapon, v.x - m.x, v.z - m.z); }
     }
@@ -145,12 +147,12 @@
     }
     ray(x, z, h, a, b, w, pierce, cause) { const s = Math.sin(h), c = Math.cos(h); let best = []; for (const u of this.units) { if (!u.n || u.state === 'gone') continue; const dx0 = u.x - x, dz0 = u.z - z, al0 = dx0 * s + dz0 * c, R0 = u.width / 2 + u.depth + 12; if (al0 < a - R0 || al0 > b + R0 || Math.abs(dx0 * c - dz0 * s) > R0) continue; for (const m of u.alive) { const dx = m.x - x, dz = m.z - z, al = dx * s + dz * c; if (al < a || al > b) continue; if (Math.abs(dx * c - dz * s) < w * (m.horse ? 1.6 : 1)) best.push([al, m]); } } best.sort((p, q) => p[0] - q[0]); let n = 0; for (const [, m] of best) { if (n >= pierce) break; if (cause === 'case' && this.R() < .35) continue; if (m.u.cov && this.R() < m.u.cov * .92) { if (cause === 'ball') break; continue; } this.hit(m, cause, s, c); n++; } return n; }
     rout(u) {
-      if (u.state !== 'ok') return; u.state = 'rout'; u.routT = this.t; u.back = 0; u.ord = { type: 'hold' }; u.pend = null; u.melee = null; this.couriers = this.couriers.filter(c => c.u !== u);
+      if (u.state !== 'ok') return; u.wait = 0; const led = u.led !== undefined && this.t - u.led < 12; u.led = undefined; u.state = 'rout'; u.routT = this.t; if (u.kind === 'gun') { u.gx = u.x; u.gz = u.z; } u.back = 0; u.ord = { type: 'hold' }; u.pend = null; u.melee = null; this.couriers = this.couriers.filter(c => c.u !== u);
       if (!u.broke) this.say(u.side === this.opt.player ? 'bad' : 'good', u.name + (u.kind === 'dragoon' ? ' break and ride for the rear.' : ' break and run.'), u); u.broke = (u.broke || 0) + 1; this.ev.push({ e: 'rout', u });
-      for (const f of this.units) if (f.side === u.side && f !== u && f.active && Math.hypot(f.x - u.x, f.z - u.z) < 110) f.mor -= this.D.shake ? this.D.shake(this, u, f) : 7 * (1 - f.cov * .6);
+      for (const f of this.units) if (f.side === u.side && f !== u && f.active && Math.hypot(f.x - u.x, f.z - u.z) < 110) f.mor -= (this.D.shake ? this.D.shake(this, u, f) : 7 * (1 - f.cov * .6)) * (led ? 1.6 : 1); if (led) this.ev.push({ e: 'ledback', u });
       if (u.kind === 'gun' && this.nearest(u, 170, e => e.state === 'ok' && e.kind !== 'gun')) this.gunTake(u);
     }
-    gunTake(u) { if (u.taken) return; const f = this.nearest(u, 60, e => e.inf); u.taken = f ? f.u.side : FOE[u.side]; u.gx = u.x; u.gz = u.z; this.say(u.side === this.opt.player ? 'bad' : 'good', (this.D.gunName || 'A 3-pounder') + ' is taken.', u); this.ev.push({ e: 'gun', u }); }
+    gunTake(u) { if (u.taken) return; const f = this.nearest(u, 60, e => e.inf); u.taken = f ? f.u.side : FOE[u.side]; if (u.gx === undefined) { u.gx = u.x; u.gz = u.z; } this.say(u.side === this.opt.player ? 'bad' : 'good', (this.D.gunName || 'A 3-pounder') + ' is taken.', u); this.ev.push({ e: 'gun', u }); }
     surrender(u, frac) { const k = Math.min(u.n, Math.max(1, Math.ceil(frac))); for (let i = 0; i < k; i++) { const m = u.alive.pop(); if (!m) break; m.st = 3; m.fall = this.t; u.capt++; } u.dirty++; if (!u.n) { u.state = 'surr'; if (u.kind === 'gun') this.gunTake(u); } }
     /* ---- main step ---- */
     step(dt) {
@@ -191,7 +193,7 @@
       for (const e of this.units) { if (e === u || !e.n) continue; const d = Math.hypot(e.x - u.x, e.z - u.z); if (d > 170) continue;
         if (e.side === u.side) { if (e.state === 'ok' && u.inf && e.inf && this.opt.player !== u.side && !u.back && !e.back && u.idx > e.idx) { const c = Math.cos(u.h), s = Math.sin(u.h), dx = e.x - u.x, dz = e.z - u.z, la = dx * c - dz * s, de = Math.abs(dx * s + dz * c), ov = (u.width + e.width) / 2 + 3 - Math.abs(la); if (ov > 0 && de < 9 && !u.melee) { const k = Math.min(1.6, ov * .1) * (la > 0 ? -1 : 1); if (!this.T.bh || this.T.gap(u.x + c * k, u.z - s * k) > 1.6) { u.x += c * k; u.z -= s * k; } } } if (e.state === 'ok' && d < 110) sup += 2.5; else if ((e.state === 'rout' || e.giveUp) && d < 100) m -= 6; }
         else if (e.state === 'ok' && d < 110 + e.width / 2) { const a = Math.abs(wrap(Math.atan2(e.x - u.x, e.z - u.z) - u.h)); if (a > 1.25 && d < 95 + u.width * .3) flank += (a > 2 ? 17 : 10) * (e.kind === 'dragoon' ? 1.2 : 1) * Math.min(1, e.n / 60); } }
-      m += Math.min(7, sup) - Math.min(38, flank) * (u.form === 'open' ? .7 : 1) * (u.cov > .7 ? .2 : 1 - u.cov * .5) + u.cov * 22; if (u.ammo <= 0 && u.inf && u.near && u.near.d < 150) m -= 20; u.flankP = flank; if (u.ord.type === 'charge') m += 8; if (u.ord.type === 'fallback') m -= 3;
+      m += Math.min(7, sup) - Math.min(38, flank) * (u.form === 'open' ? .7 : 1) * (u.cov > .7 ? .2 : 1 - u.cov * .5) + u.cov * 22; if (u.ammo <= 0 && u.inf && u.near && u.near.d < 150) m -= 20; u.flankP = flank; if (u.ord.type === 'charge') m += 8; if (u.led !== undefined && this.t - u.led < 2) m += 7; if (u.ord.type === 'fallback') m -= 3;
       u.morT = clamp(m, 0, 100);
     }
     move(u, dt) {
@@ -269,6 +271,8 @@
       if (u.kind === 'dragoon' || u.melee) return;
       if (u.kind === 'gun') { this.serve(u, dt); return; }
       if (u.v > .05 || u.formT > 0 || u.ammo <= 0) return; const e = u.tgt; if (!e || !e.n) return;
+      if (u.wait) { // told to hold their fire: steady men wait for the word, raw ones may not
+        if (t - u.wait > 240 || (u.gap < 45 && this.R() < dt * .05 * (1 - k.dis) * (u.gap < 25 ? 2.5 : 1) * (u.mor < 45 ? 2 : 1))) { const early = t - u.wait <= 240; u.wait = 0; u.fireNow = 1; if (early) this.say(u.side === this.opt.player ? 'warn' : 'info', 'Someone in ' + u.name + ' fires without the word, and the rest follow.', u); } else return; }
       if (u.gap > (u.fireNow ? Math.max(u.hold, 100) : u.cov && t - u.lossT < 9 && u.lossT ? Math.max(u.hold, 72) : u.hold)) return; const a = Math.abs(wrap(Math.atan2(u.aimP.x - u.x, u.aimP.z - u.z) - u.h)); if (a > 1.15) return;
       if (!u.first && t - (u.lastF || 0) > 60) u.first = true; const vol = u.first || u.fireNow === 2; u.lastF = t; if (vol) { if (u.pt.some(p => p > t)) return; u.first = false; u.fireNow = 0; const spread = k.dis > .7 ? .45 : 2.4; for (const m of u.alive) { m.vol = 1; this.level(u, m, t + .5 + this.R() * spread); } u.pt = u.pt.map((_, i) => t + k.reload * (1 + u.fat * .004) + 1 + i * (k.dis > .7 ? 2.2 : 3)); this.volleyDone(u, 1); this.ev.push({ e: 'volley', u }); return; }
       for (let p = 0; p < 4; p++) if (t > u.pt[p]) { u.pt[p] = t + k.reload * (1 + u.fat * .004) * (.95 + this.R() * .25) + 1; const w = u.width / 4, lo = u.shift - u.width / 2 + p * w; for (const m of u.alive) if ((m.sx >= lo && m.sx < lo + w) || (p === 3 && m.sx >= lo + w)) this.level(u, m, t + .5 + this.R() * (k.dis > .7 ? .5 : 3)); this.volleyDone(u, .25); this.ev.push({ e: 'platoon', u }); }
@@ -285,7 +289,7 @@
     }
     fight(u, dt) { // charges and hand-to-hand
       const t = this.t, o = u.ord; if (o.type === 'charge') { const e = o.tgt, g = u.seg ? u.seg.d : 99; if (!e || !e.n) return;
-        if (!u.shock && g < (u.kind === 'dragoon' ? 40 : 26) && e.state === 'ok') { u.shock = 1; const back = Math.abs(wrap(Math.atan2(u.x - e.x, u.z - e.z) - e.h)) > 1.35 && !e.back || (e.back && !e.planned), tired = e.fat * .16, r = clamp(u.n / Math.max(20, e.n), .45, 1.6); let s = u.kind === 'dragoon' ? 15 : 17 * Math.max(.35, u.k.bay); if (e.cov) s *= e.ammo > .6 ? (1 - e.cov * .75) * (e.k.bay > .5 ? 1 : .52) : 1.3; s *= r * (.4 + .6 * u.coh / 100) * u.q * (back ? 1.8 : 1) * (1.65 - e.coh / 100) * (e.k.bay > .5 ? 1 : 1.75); if (u.kind === 'dragoon' && e.k.bay > .5 && e.coh > 60 && !back) { s *= .3; u.mor -= 18; } if (u.abT !== undefined && t - u.abT < 40) s *= e.coh < 65 ? 1.7 : 1.05; e.mor -= s + tired; u.mor -= clamp((e.coh - 55) * .12, 0, 6) * (e.kind === 'dragoon' ? .5 : 1); this.ev.push({ e: 'charge', u, tgt: e }); }
+        if (!u.shock && g < (u.kind === 'dragoon' ? 40 : 26) && e.state === 'ok') { u.shock = 1; const back = Math.abs(wrap(Math.atan2(u.x - e.x, u.z - e.z) - e.h)) > 1.35 && !e.back || (e.back && !e.planned), tired = e.fat * .16, r = clamp(u.n / Math.max(20, e.n), .45, 1.6); let s = u.kind === 'dragoon' ? 15 : 17 * Math.max(.35, u.k.bay); if (e.cov) s *= e.ammo > .6 ? (1 - e.cov * .75) * (e.k.bay > .5 ? 1 : .52) : 1.3; s *= r * (.4 + .6 * u.coh / 100) * u.q * (back ? 1.8 : 1) * (1.65 - e.coh / 100) * (e.k.bay > .5 ? 1 : 1.75); if (u.kind === 'dragoon' && e.k.bay > .5 && e.coh > 60 && !back) { s *= .3; u.mor -= 18; } if (u.abT !== undefined && t - u.abT < 40) s *= e.coh < 65 ? 1.7 : 1.05; if (u.led !== undefined && t - u.led < 2) { s *= 1.22; u.mor += 4; } e.mor -= s + tired; u.mor -= clamp((e.coh - 55) * .12, 0, 6) * (e.kind === 'dragoon' ? .5 : 1); this.ev.push({ e: 'charge', u, tgt: e }); }
         if (g < (this.kept(u, e) ? 4.6 : 2.4) && e.n) { u.melee = e; u.meleeT = t; } }
       if (u.melee) { const e = u.melee; if (!e.n || e.state === 'surr' || t - u.meleeT > 2.2) { u.melee = null; return; }
         const run = e.state === 'rout'; const back = Math.abs(wrap(Math.atan2(u.x - e.x, u.z - e.z) - e.h)) > 1.35, eng = Math.min(u.n, e.n * 1.6 + 12, 75), R = this.R; let rate = .0085 * eng * (.4 + .6 * u.coh / 100) * u.q * (1 - u.fat * .004) * (u.k.bay > .5 || u.kind === 'dragoon' ? 1 : .45); if (u.kind === 'dragoon') rate *= run || back || e.coh < 50 ? 1.5 : .55; if (run) rate *= u.kind === 'dragoon' ? .4 : .16; const hold = !run && this.kept(u, e) ? (e.cov > .55 ? .16 : .4) : 1; rate *= hold; // men with powder behind a wall keep the attackers outside it
@@ -294,12 +298,31 @@
         if (run && e.inf && (e.fat > 35 || this.D.yieldAny) && R() < dt * .7 && this.D.yield && R() < this.D.yield[e.side][0]) this.surrender(e, 6); }
     }
     flee(u, dt) {
-      const t = this.t, T = this.T, F = u.flee || this.D.flee[u.side], e = this.nearest(u, 130, x => x.state === 'ok'), out = u.refuse || (u.kind === 'dragoon' && F.horseOut); let tx = F.x === undefined ? u.x * (F.pull || .85) : F.x + (u.idx % 5 - 2) * 16, tz = out ? F.out || F.z : F.z + (F.x === undefined ? 0 : (u.idx % 3 - 1) * 14), d = Math.hypot(tx - u.x, tz - u.z), rest = d < 26 && !F.exit && !out; const w8 = rest ? null : this.steer(u, tx, tz); if (w8) { tx = w8[0]; tz = w8[1]; } let dir = Math.atan2(tx - u.x, tz - u.z), v = rest ? 0 : u.k.run * (u.kind === 'dragoon' ? .8 : .78) * (1 - u.fat * .004) * Math.max(.35, T.drag(u.x, u.z));
+      const t = this.t, T = this.T, F = u.flee || this.D.flee[u.side], e = this.nearest(u, 130, x => x.state === 'ok'), out = u.refuse || (u.kind === 'dragoon' && F.horseOut); let tx = F.x === undefined ? u.x * (F.pull || .85) : F.x + (u.idx % 5 - 2) * 16, tz = out ? F.out || F.z : F.z + (F.x === undefined ? 0 : (u.idx % 3 - 1) * 14), d = Math.hypot(tx - u.x, tz - u.z), rest = d < 26 && !F.exit && !out; const w8 = rest ? null : this.steer(u, tx, tz); if (w8) { tx = w8[0]; tz = w8[1]; } let dir = Math.atan2(tx - u.x, tz - u.z), v = rest ? 0 : u.k.run * (u.kind === 'dragoon' ? .8 : .78) * (1 - u.fat * .004) * Math.max(.35, T.drag(u.x, u.z)) * (u.slowT > t ? .5 : 1);
       if (!w8 && T.wt[T.at(u.x + Math.sin(dir) * 7, u.z + Math.cos(dir) * 7)] === 1) for (const q of [.5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) if (T.wt[T.at(u.x + Math.sin(dir + q) * 8, u.z + Math.cos(dir + q) * 8)] !== 1) { dir += q; break; }
       u.x += Math.sin(dir) * v * dt; u.z += Math.cos(dir) * v * dt; if (T.bh) T.push(u, 1.2); u.v = v; u.dir = dir; if (v) u.moving = t; this.trail(u); u.fat = clamp(u.fat + (rest ? -dt * .2 : dt * .1), 0, 100); u.coh = 15;
       const Y = this.D.yield ? this.D.yield[u.side] : [0, .03]; if (u.inf && e && e.d < 30 && e.u.active && (u.fat > 45 || this.D.yieldAny) && this.R() < dt * Y[1]) this.surrender(u, 4 + u.n * .06);
       if ((F.exit || out) && d < 40 || u.z > T.Z1 - 5 || u.z < T.Z0 + 60 && F.z < T.Z0 + 80 || u.x < T.X0 + 5 || u.x > T.X1 - 5) { this.leave(u); return; }
-      if (!u.refuse && t - u.routT > 35 && (!e || e.d > 120)) { u.mor = Math.min(u.base, u.mor); u.mor += dt * (1 + (Math.hypot(this.gen[u.owner].x - u.x, this.gen[u.owner].z - u.z) < 80 ? 2.5 : 0)) * (rest ? 2 : F.r ? F.r(u) : .5); if (u.mor > u.k.brk + 16 && u.n > u.n0 * .3) { u.state = 'ok'; u.h = F.h !== undefined ? F.h : u.home[2]; u.coh = 45; u.form = 'line'; u.formT = u.k.form; u.tr = null; u.layout(); u.plan = null; u.first = true; if (u.broke < 2) this.say(u.side === this.opt.player ? 'good' : 'warn', u.name + ' have rallied.', u); } }
+      if (!u.refuse && t - u.routT > 35 && (!e || e.d > 120)) { u.mor = Math.min(u.base, u.mor); u.mor += dt * (1 + (Math.hypot(this.gen[u.owner].x - u.x, this.gen[u.owner].z - u.z) < 80 ? 2.5 : 0)) * (rest ? 2 : F.r ? F.r(u) : .5); if (u.mor > u.k.brk + 16 && u.n > u.n0 * .3) this.stand(u, F.h !== undefined ? F.h : u.home[2], u.broke < 2); }
+    }
+    stand(u, h, tell) { if (u.kind === 'gun' && u.gx !== undefined && !u.taken) { u.x = u.gx; u.z = u.gz; u.gx = u.gz = undefined; } u.state = 'ok'; u.h = h; u.coh = 45; u.form = 'line'; u.formT = u.k.form; u.tr = null; u.way = null; u.layout(); u.plan = null; u.first = true; if (tell) this.say(u.side === this.opt.player ? 'good' : 'warn', u.name + ' have rallied.', u); }
+    /* the general shouts to running men. He does best squarely in their path, with no enemy at their heels */
+    rally(u, g) {
+      const t = this.t; if (u.state !== 'rout' || !u.n) return null; if (t < (u.callT || 0)) return 'wait'; u.callT = t + 3; const d = Math.hypot(g.x - u.x, g.z - u.z); if (d > 60 + u.width * .3) return 'far';
+      if (u.n < u.n0 * .22) return 'few'; const e = this.nearest(u, 130, x => x.state === 'ok'), near = e ? e.d : 999, front = Math.cos(wrap(Math.atan2(g.x - u.x, g.z - u.z) - (u.dir || u.h))) > .3; if (near < 28) return 'close';
+      u.mor = Math.max(u.mor, 0) + (front ? 11 : 5) * (near < 70 ? .5 : 1) * (.55 + .45 * u.q) * (u.broke > 1 ? .6 : 1) * (u.k.dis > .7 ? 1.15 : .9); if (front) u.slowT = t + 5;
+      if (u.mor > u.k.brk + 12) { const f = e ? Math.atan2(e.pt.x - u.x, e.pt.z - u.z) : wrap((u.dir || 0) + PI); this.stand(u, f, false); u.mor = Math.max(u.mor, u.k.brk + 20); u.steady = t + 40; return 'done'; } return front ? 'front' : 'behind';
+    }
+    /* infantry take over a captured gun: a scratch crew, slower than trained gunners, with what is left in the box */
+    turnGun(old, from) {
+      const side = from.owner, id = old.id + '_c' + (this.units.length); if (!old.taken && old.gx !== undefined) this.gunTake(old); if (!old.taken || old.turned || from.n < 20) return null; old.turned = 1; const u = new Unit(this, { id, side, name: 'Captured ' + (this.D.gunLb ? this.D.gunLb + '-pounder' : 'gun'), short: 'Captured gun', kind: 'gun', role: 'gun', n: 0, x: old.gx === undefined ? old.x : old.gx, z: old.gz === undefined ? old.z : old.gz, h: old.h, look: old.look, q: .7, fat: from.fat, ammo: Math.max(4, Math.min(12, Math.round(old.ammo * .3))) }, this.units.length);
+      u.k = Object.assign({}, u.k, { reload: u.k.reload * 1.5 }); const L = from.alive.slice().sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z)).slice(0, 8); for (const m of L) { from.alive.splice(from.alive.indexOf(m), 1); from.men.splice(from.men.indexOf(m), 1); m.u = u; m.fireAt = 0; m.horse = 0; m.crew = 1; u.men.push(m); u.alive.push(m); }
+      from.n0 -= L.length; u.n0 = L.length; const fe = this.nearest(u, 480, e => e.state === 'ok'); u.h = fe ? Math.atan2(fe.u.x - u.x, fe.u.z - u.z) : wrap(old.h + PI); u.mor = u.morT = u.base; u.layout(); u.gunT = this.t; from.layout(); this.units.push(u); this.by[id] = u; for (const s of ['us', 'gb']) this.seen[s + id] = { now: false, t: -1, x: u.x, z: u.z, n: 0 }; this.look(); this.ev.push({ e: 'turned', u, old }); return u;
+    }
+    /* What a prisoner or a local says about the enemy: often right, sometimes stale or simply wrong. Returns null when he knows nothing new. */
+    tellOf(side, right, not) {
+      const L = this.units.filter(e => e.side !== side && e.n && (e.later === undefined ? e.state === 'ok' : e.later < this.t + 900) && e !== not && !(e.told > this.t - 240)); if (!L.length) return null; const hid = L.filter(e => !this.seen[side + e.id].now), A = hid.length ? hid : L, e = A[Math.random() * A.length | 0]; e.told = this.t; const ok = Math.random() < right, r = ok ? 25 : 190, a = Math.random() * TAU, d = r * (ok ? Math.random() : .6 + Math.random() * .5), n = Math.max(1, Math.round(e.n * (ok ? .85 + Math.random() * .35 : Math.random() < .5 ? .45 : 1.9)));
+      return { u: e, x: clamp(e.x + Math.sin(a) * d, this.T.X0 + 20, this.T.X1 - 20), z: clamp(e.z + Math.cos(a) * d, this.T.Z0 + 20, this.T.Z1 - 20), n, ok, later: e.later !== undefined };
     }
     leave(u) { u.fled += u.n; u.alive.forEach(m => m.st = 4); u.alive = []; u.state = 'gone'; this.ev.push({ e: 'left', u }); }
     /* Ranks that would stand in a wall, in a house or on the wrong side of a parapet close up behind the men who have room.
@@ -324,11 +347,12 @@
         let sx = m.sx, sd = m.sd, tx, tz, hm = mh; if (fit) { sx = m.fx; sd = m.fd; } else if (run) { sx = sx * .8 + Math.sin(m.seed * 40) * 9; sd = (m.seed - .5) * 34; } else if (dis > .15 && !u.cap) { sx += Math.sin(m.seed * 91 + t * .05) * dis * 1.6; sd += Math.sin(m.seed * 57 + 1) * dis * (u.ord.type === 'charge' ? 5 : 1.3); }
         if (snake && sd > 1) { const k = Math.round(sd * 2); let p = rows[k]; if (!p) { const o = pt(sd), a = pt(Math.max(0, sd - 1.8)), b = pt(sd + 1.8), dx = a[0] - b[0], dz = a[1] - b[1], l = Math.hypot(dx, dz); p = rows[k] = l > .5 ? [o[0], o[1], dx / l, dz / l, Math.atan2(dx, dz)] : [o[0], o[1], s, c, u.h]; } tx = p[0] + p[3] * sx; tz = p[1] - p[2] * sx; if (mv) hm = p[4]; }
         else { tx = u.x + c * sx - s * sd; tz = u.z - s * sx - c * sd; }
+        if (m.foeT > t) { tx = m.foe[0]; tz = m.foe[1]; }
         if (nb && mv && T.gap(tx, tz) < .5) { // his place in the ranks is inside a house: close in on the middle
           for (let q = .7; q > -.1; q -= .35) { const X = u.x + (tx - u.x) * q, Z = u.z + (tz - u.z) * q; if (T.gap(X, Z) > .5) { tx = X; tz = Z; break; } } }
         let gx = tx, gz = tz, off = 0; if (nb && T.round(nb, m.x, m.z, tx, tz, out)) { gx = out[0]; gz = out[1]; off = 1; } // go round the corner, not into the wall
         const dx = gx - m.x, dz = gz - m.z, d = Math.hypot(dx, dz), D = off ? d + Math.hypot(tx - gx, tz - gz) : d; lag += D; let hh = hm, v = 0;
-        let shut = false; if (d > .06) { const cap = D > 6 ? vmax * 1.25 : vmax, st = Math.min(d, cap * dt * (D < 1 && !mv ? .7 : 1)); m.x += dx / d * st; m.z += dz / d * st; v = st / dt; if (nb && T.push(m) && !mv && !off) { v = 0; shut = true; } if ((!mv || off || D > 5) && D > .8 && !shut || run || (u.back && mv)) hh = Math.atan2(dx, dz); }
+        let shut = false; if (d > .06) { const cap = m.foeT > t ? Math.max(vmax, m.horse ? 4 : 2.6) : D > 6 ? vmax * 1.25 : vmax, st = Math.min(d, cap * dt * (D < 1 && !mv ? .7 : 1)); m.x += dx / d * st; m.z += dz / d * st; v = st / dt; if (nb && T.push(m) && !mv && !off) { v = 0; shut = true; } if (m.foeT > t) hh = m.foe[2]; else if ((!mv || off || D > 5) && D > .8 && !shut || run || (u.back && mv)) hh = Math.atan2(dx, dz); }
         m.v += (v - m.v) * Math.min(1, dt * 6); let w = wrap(hh - m.h); m.h += clamp(w, -5 * dt, 5 * dt);
         if (m.fireAt) { if (u.v > .3 && t < m.fireAt) m.fireAt = 0; else if (t >= m.fireAt) { m.fireAt = 0; this.shoot(u, m); } } }
       u.lag = (nb || u.cap || snake) && A.length && !run ? lag / A.length : 0;
@@ -336,9 +360,9 @@
     ride(dt) { for (const c of this.couriers) { if (c.wait > 0) { c.wait -= dt; continue; } const u = c.u; if (!u.active) { c.done = 1; continue; } let dx = u.x - c.x, dz = u.z - c.z; const d = Math.hypot(dx, dz), v = 8.6; if (c.k === undefined) { c.k = -1; c.idx = 0; c.wayT = 0; } const p = d > 12 ? this.steer(c, u.x, u.z) : null; if (p) { dx = p[0] - c.x; dz = p[1] - c.z; const e = Math.hypot(dx, dz) || 1; dx *= d / e; dz *= d / e; } c.h = Math.atan2(dx, dz); c.v = v; if (d < 9) { c.done = 1; if (u.pend && u.pend.rider === c) { this.apply(u, c.ord); this.ev.push({ e: 'deliver', u }); } } else { c.x += dx / d * v * dt; c.z += dz / d * v * dt; } } if (this.couriers.some(c => c.done)) this.couriers = this.couriers.filter(c => !c.done); }
     fly(dt) { for (const b of this.balls) { const st = b.v * dt, s = Math.sin(b.h), c = Math.cos(b.h), a = b.d, e = a + st; if (e > b.graze - 25 && b.e > 0) { const n = this.ray(b.x, b.z, b.h, Math.max(a, b.graze - 25), e, .5, Math.ceil(b.e * 4), 'ball'); b.hits += n; b.e -= n * .24; } b.d = e; if (a < b.graze && e >= b.graze) this.ev.push({ e: 'graze', x: b.x + s * b.graze, z: b.z + c * b.graze, h: b.h }); if (e > b.graze) { b.v = Math.max(40, b.v - 230 * dt); } const k = b.d < b.graze ? 1 - b.d / b.graze : Math.abs(Math.sin((b.d - b.graze) / 60 * PI)) * .5 * Math.max(0, 1 - (b.d - b.graze) / 330); b.y = .35 + k * (b.d < b.graze ? 1.4 : 1.3); if (b.d > b.max || b.e <= 0) { b.done = 1; this.ev.push({ e: 'graze', x: b.x + s * b.d, z: b.z + c * b.d, h: b.h, end: 1 }); } } this.balls = this.balls.filter(b => !b.done); }
     peril(dt) { // the player's general cannot be killed, but his staff will not let him stay under fire
-      const s = this.opt.player, g = this.gen[s]; let p = 0; for (const e of this.units) if (e.side !== s && e.state === 'ok' && e.n) { const d = Math.hypot(e.x - g.x, e.z - g.z) - e.width * .35; if (d < 28) p += .3; else if (d < 75 && e.gap < 100 && e.inf) p += .035; } this.danger = clamp((this.danger || 0) + (p ? p : -.12) * dt * .5, 0, 1.05); if (this.danger >= 1) { this.danger = 0; this.ev.push({ e: 'aides' }); }
+      const s = this.opt.player, g = this.gen[s]; let p = 0; for (const e of this.units) if (e.side !== s && e.state === 'ok' && e.n) { const d = Math.hypot(e.x - g.x, e.z - g.z) - e.width * .35; if (d < 28) p += this.bold ? .05 : .3; else if (d < 75 && e.gap < 100 && e.inf) p += this.bold ? .02 : .035; } this.danger = clamp((this.danger || 0) + (p ? p : -.12) * dt * .5, 0, 1.05); if (this.danger >= 1) { this.danger = 0; this.ev.push({ e: 'aides' }); }
     }
-    tally(s) { const r = { killed: 0, wounded: 0, captured: 0, fled: 0, start: 0, left: 0 }; for (const u of this.units) if (u.side === s) { r.killed += u.killed; r.wounded += u.wounded; r.captured += u.capt; r.fled += u.fled; r.start += u.n0; r.left += u.n; } return r; }
+    tally(s) { const r = { killed: 0, wounded: 0, captured: 0, fled: 0, start: 0, left: 0 }; for (const u of this.units) if (u.side === s) { const f = 1 - 1 / (this.D.per || 1); r.killed += u.killed - (u.ownK || 0) * f; r.wounded += u.wounded - (u.ownW || 0) * f; r.captured += u.capt; r.fled += u.fled; r.start += u.n0; r.left += u.n; } return r; }
     power(s) { let a = 0, b = 0; for (const u of this.units) if (u.side === s && u.inf) { const w = u.role === 'militia' || u.role === 'skirmish' ? .35 : 1; a += u.n0 * w; if (u.state === 'ok' && !u.giveUp) b += u.n * w * clamp((u.mor - 10) / 40, .2, 1); } return b / a; }
     judge() {
       const us = this.power('us'), gb = this.power('gb'); this.pw = { us, gb }; if (this.D.judge) { this.D.judge(this, us, gb); if (this.over) return; }

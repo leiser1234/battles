@@ -15,6 +15,7 @@ Four battles of the Revolution, each playable from either side: Bunker Hill (177
 | `js/world.js` | The full-size field, smoke, fire and casualties |
 | `js/table.js` | The miniature command table |
 | `js/main.js` | Menus, controls, first person, cannon drill, end report |
+| `js/general.js` | What the general does in the field: the direction strip, pointed orders, rallying, leading, scouting, prisoners, captured guns, and his own weapons. **Loading times, spread and ball speeds are at the top.** |
 | `js/pad.js` | The gamepad: button names, sticks, vibration, moving through menus |
 | `js/audio.js` | Sounds, all made in code |
 | `lib/three.min.js` | Three.js r160 |
