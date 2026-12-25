@@ -1,0 +1,28 @@
+# RevWarCommander
+
+Four battles of the Revolution, each playable from either side: Bunker Hill (1775), Trenton (1776), Brandywine (1777) and Cowpens (1781).
+
+**To play:** open `index.html` in Chrome or Edge. Nothing to install, and it runs offline (without a connection the lettering falls back to Georgia).
+
+| File | What is in it |
+| --- | --- |
+| `js/data-bunker.js`, `js/data-trenton.js`, `js/data-brandywine.js`, `js/data-cowpens.js` | Every historical number for a battle: units, strengths, positions, paces, the shape of the ground, buildings, both generals' plans, and the sources. **Correct history here.** |
+| `js/briefs.js` | The words: menus, choices before the battle, cards, map names, reports, and the list of estimates to check |
+| `js/terrain.js` | Hills, water, fords, bridges, roads, houses and trees, built from the data |
+| `js/sim.js` | The rules: movement, couriers, fire, cover, wet powder, morale, charges, surrender |
+| `js/models.js` | Soldiers, horses, guns and uniform colors |
+| `js/scenery.js` | Houses, fences, earthworks, ships, water, snow, and Boston across the river |
+| `js/world.js` | The full-size field, smoke, fire and casualties |
+| `js/table.js` | The miniature command table |
+| `js/main.js` | Menus, controls, first person, cannon drill, end report |
+| `js/pad.js` | The gamepad: button names, sticks, vibration, moving through menus |
+| `js/audio.js` | Sounds, all made in code |
+| `lib/three.min.js` | Three.js r160 |
+
+Three battles run on a faster clock so a long day fits in a sitting: Bunker Hill 4 times, Trenton 3 times, Brandywine 8 times. At Brandywine one figure stands for ten men and the ground is drawn at one eighth of its size, so distances and marching times stay true to each other.
+
+**Watching:** "Watch it as it happened" on the menu plays a battle with both generals on their real plans, with captions. Each battle uses one fixed run, chosen because its losses came closest to the record. The captions, and which run is used, are in `js/briefs.js` under `watch`.
+
+**Controls:** "How to" in the game lists the mouse and keys, and "Controller" lists the gamepad buttons (− opens it at any time). The first time a pad is used, the game asks for one press of A to learn which letters it has.
+
+"Sources and open questions" on the main menu lists, for each battle, what a historian should check first.

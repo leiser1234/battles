@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Revolutionary War Commander</title>
+<meta name="claude:search" content="A Revolutionary War strategy game in 3D. The player commands either army at Bunker Hill, Trenton, Brandywine or Cowpens, moving units on a miniature battlefield and walking or riding the full-size field in first person. Includes couriers, morale, musket volleys, a cannon drill and an end report that compares the result with history.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="fade"></div>
+<div id="hurt"></div>
+<div id="labels"></div>
+<div id="boxsel"></div>
+<div id="ret" hidden></div>
+<div id="tale" hidden></div>
+<nav id="mapbar" aria-label="Map" hidden><button id="mBox" title="Then drag a box around units, or click them one after another">Select several</button><button id="mIn" aria-label="Zoom in">+</button><button id="mOut" aria-label="Zoom out">&minus;</button><button id="mL_" aria-label="Turn the map left">&#8634;</button><button id="mR_" aria-label="Turn the map right">&#8635;</button><button id="mAll">Whole field</button></nav>
+
+<main id="menu">
+  <nav class="picks" id="picks" aria-label="Choose a battle"></nav>
+  <div class="title">
+    <h1 id="mT"></h1>
+    <p class="when" id="mW"></p>
+    <p class="lead" id="mL"></p>
+  </div>
+  <div class="sides">
+    <button class="side us" data-side="us"></button>
+    <button class="side gb" data-side="gb"></button>
+  </div>
+  <div class="row" style="margin-top:0"><button id="watchBtn" class="go">Watch it as it happened</button></div>
+  <div class="opts" id="opts"></div>
+  <div class="row"><button id="drillBtn" class="plain">Practice the cannon drill</button><button id="padBtn" class="plain">Controller</button><button id="srcBtn" class="plain">Sources and open questions</button></div>
+  <p class="load" id="load">Laying out the field</p>
+</main>
+
+<section id="council" class="sheet" hidden>
+  <h2 id="coT"></h2><p id="coP"></p><div id="coL"></div>
+  <div class="row"><button id="coBack" class="plain">Back</button><button id="coGo" class="go">To the command table</button></div>
+</section>
+
+<section id="srcs" class="sheet" hidden><h2 id="srcH">Sources and open questions</h2><div id="srcL"></div><div class="row"><button id="srcX" class="go">Close</button></div></section>
+
+<header id="top" hidden>
+  <div class="clock"><b id="clk">7:00</b><span id="el"></span></div>
+  <div class="speed" id="spd"><button data-s="0" title="Pause (Space)">Pause</button><button data-s="1">1x</button><button data-s="2">2x</button><button data-s="4">4x</button><button data-s="8" hidden>8x</button></div>
+  <div class="pow"><span id="sL">American</span><i><u id="pu"></u></i><span id="sR">British</span><i><u id="pg"></u></i></div>
+  <div class="views"><button id="vT">Command table</button><button id="vF">Take the field</button><button id="helpB">How to</button><button id="menuB">Menu</button></div>
+</header>
+<ol id="log" hidden></ol>
+<div id="card" hidden></div>
+<div id="panel" hidden></div>
+<div id="placeBar" hidden><p id="placeT"></p><button id="placeGo" class="go">Begin the battle</button></div>
+<div id="field" hidden><div id="dot"></div><div id="hear"></div><div id="gunUI"></div><div id="keys"></div></div>
+<div id="stick" hidden><i></i></div>
+<section id="help" class="sheet" hidden></section>
+<section id="report" class="sheet" hidden></section>
+<section id="padS" class="sheet" hidden></section>
+
+<script src="lib/three.min.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/data-bunker.js"></script>
+<script src="js/data-trenton.js"></script>
+<script src="js/data-brandywine.js"></script>
+<script src="js/data-cowpens.js"></script>
+<script src="js/briefs.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/models.js"></script>
+<script src="js/scenery.js"></script>
+<script src="js/world.js"></script>
+<script src="js/table.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/pad.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

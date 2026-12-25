@@ -1,0 +1,162 @@
+/* BRANDYWINE — September 11, 1777. Too big to show man for man: one figure stands for ten men, and the ground is drawn at one
+   eighth of its real size, so a yard here is eight yards of Pennsylvania. The clock runs eight times faster to match, which keeps marching times true.
+   Axes: +z north, +x west. Ford, hill and road positions are placed by hand from descriptions and are approximate. */
+(function (G) {
+  const KIT = G.TerrainKit || (typeof require !== 'undefined' ? require('./terrain.js') : null), PI = Math.PI, W = PI / 2, { clamp, smooth } = KIT;
+  const MAIN = [[640, 812], [560, 694], [456, 623], [340, 562], [230, 482], [164, 425], [112, 320], [82, 213], [48, 100], [10, 0], [-40, -130], [-100, -280], [-152, -410], [-182, -480]], WEST = [[740, 905], [690, 868], [640, 812]], EAST = [[496, 1200], [522, 1100], [550, 1003], [606, 900], [640, 812]];
+  const VALLEY = [[690, -470], [692, -125], [696, 120], [692, 400], [698, 640], [690, 868], [654, 962], [550, 1003], [446, 908], [330, 832], [180, 752], [70, 616], [24, 500], [-20, 424], [-150, 402], [-304, 390], [-420, 270], [-490, 210]], NOTT = [[730, -132], [560, -98], [433, -74], [280, -50], [150, -24], [10, 0], [-110, 26], [-330, 90], [-490, 130]];
+  const hill = (x, z, X, Z, h, sx, sz) => h * Math.exp(-(((x - X) / sx) ** 2) - ((z - Z) / sz) ** 2);
+  const MARCH = [[696, 120], [692, 400], [698, 640], [690, 868], [654, 962], [550, 1003], [446, 908], [330, 832], [236, 786]];
+  const BRANDY = {
+    id: 'brandywine', order: 3, name: 'Brandywine', date: 'September 11, 1777', year: 1777, place: 'Chester County, Pennsylvania, on a hot, foggy morning', startClock: 8 * 60, rate: 8, limit: 4950, stale: 0, los: 1, sight: 330, per: 10, ground8: 8, speeds: [0, 1, 2, 4, 8], startSpeed: 4,
+    ground: {
+      bounds: [-480, 720, -460, 1180], treeMax: 2300,
+      height(x, z) { const d = Math.min(KIT.toLine(MAIN, x, z)[0], KIT.toLine(WEST, x, z)[0], KIT.toLine(EAST, x, z)[0]), up = smooth(8, 85, d); return 3 + z * .004 + up * (6 + (KIT.fbm(x / 95 + 4, z / 95 + 21) - .32) * 15) + (hill(x, z, 176, 752, 9, 120, 60) + hill(x, z, -20, 446, 10, 190, 48) + hill(x, z, -54, 60, 7, 46, 90) + hill(x, z, 104, 0, 7, 48, 110) + hill(x, z, -300, 380, 4, 90, 60)) * up + (KIT.fbm(x / 26, z / 26) - .5) * .7; },
+      creeks: [{ name: 'Brandywine Creek', w: 13, drop: .8, line: MAIN }, { name: 'West Branch', w: 9, drop: .8, line: WEST }, { name: 'East Branch', w: 9, drop: .8, line: EAST }],
+      cross: [{ name: "Chadds Ford", x: 10, z: 0, r: 11, h: 1.82 }, { name: 'Chadds Ferry', x: -22, z: -78, r: 9, h: 1.92 }, { name: "Brinton's Ford", x: 82, z: 213, r: 10, h: 1.87 }, { name: "Jones's Ford", x: 164, z: 425, r: 10, h: 2.2 }, { name: "Wistar's Ford", x: 456, z: 623, r: 10, h: 2.62 }, { name: "Pyle's Ford", x: -152, z: -410, r: 10, h: 1.9 }, { name: "Trimble's Ford", x: 690, z: 868, r: 11, h: 2.7 }, { name: "Jefferis' Ford", x: 550, z: 1003, r: 11, h: 1.25 }],
+      roads: [{ name: 'Great Valley Road', w: 2.8, line: VALLEY }, { name: 'Nottingham Road', w: 3, line: NOTT }, { name: 'Dilworth road', w: 2.2, line: [[-110, 26], [-150, 130], [-220, 270], [-304, 390]] }, { w: 2, line: [[82, 213], [0, 262], [-90, 330], [-150, 402]] }, { w: 2, line: [[164, 425], [90, 470], [24, 500]] }, { w: 2, line: [[164, 425], [250, 350], [420, 200], [560, 90], [692, 60]] }],
+      trees(x, z, k, T) { { const d = T.bank(x, z); if (d > 1 && d < 9) return .35; } const v = KIT.vnoise(x / 58 + 2, z / 58 + 31) * .7 + KIT.vnoise(x / 24, z / 24) * .3; if (Math.hypot(x + 20, (z - 560) * .8) < 90 || Math.hypot(x - 40, z - 640) < 60 || Math.hypot(x + 40, z - 30) < 70 || Math.hypot(x - 110, z) < 56) return .012; return v > .57 ? .85 : v > .52 ? .2 : .012; }, pine: .04,
+      orchards: [{ x: -70, z: 330, nx: 4, nz: 3, gap: 12, r: .4 }, { x: 240, z: 830, nx: 5, nz: 3, gap: 12, r: .2 }, { x: -340, z: 330, nx: 4, nz: 4, gap: 12, r: 0 }, { x: 330, z: -10, nx: 5, nz: 3, gap: 12, r: .3 }],
+      buildings(T) {
+        const R = KIT.mulberry(1777), B = [], P = (x, z, w, d, h, r, k) => KIT.put(B, { x, z, w, d, h, r, k, c: R() }, 1); P(16, 512, 17, 10, 4.6, .2, 'meeting'); P(-112, 48, 12, 9, 5.6, .1, 'stone'); P(-24, 26, 9, 7, 4.2, .2, 'stone'); P(-200, 74, 11, 8, 5.4, .1, 'stone'); P(98, 236, 11, 9, 5.6, .3, 'mill'); P(352, 818, 11, 9, 5.6, .7, 'mill'); P(446, -58, 13, 8, 5.4, .1, 'tavern'); P(-292, 402, 13, 9, 5.8, .2, 'tavern');
+        for (const [x, z] of [[-312, 372], [-326, 398], [-282, 378], [-300, 420], [-270, 400], [-336, 378]]) P(x, z, 9, 7, 4.6, R() * 6, R() < .5 ? 'stone' : 'brick'); for (const [x, z] of [[230, 742], [-104, 480], [78, 560], [-60, 640], [300, 640], [420, 780], [-180, 280], [-390, 170], [-240, -60], [-90, -210], [180, 90], [250, -90], [380, 90], [540, 40], [600, 330], [520, 480], [610, 700], [300, 420], [430, 380], [-380, 520], [-240, 600], [120, 860], [-130, 830], [40, 960], [330, 1010], [-330, 760], [-320, -240], [230, -300], [480, -260]]) { const a = R() * 6; if (T.wet(x, z)) continue; P(x, z, 10, 8, 4.8, a, 'stone'); P(x + 13 * Math.cos(a), z - 13 * Math.sin(a) + 7, 13, 9, 4.6, a, 'barn'); }
+        return B.filter(b => T.onRoad(b.x, b.z) > 6 && !T.creeks.some(c => KIT.toLine(c.L, b.x, b.z)[0] < c.w / 2 + 7));
+      }
+    },
+    env: {
+      season: 'autumn', sun: [.42, .6, -.5], fog: ['#ccd3d2', .00125], sunCol: ['#ffeccb', 2.9], hemi: ['#d3dfe8', '#83804f', 1.75], sky: [[.3, .46, .68], [.93, .9, .84], .5], grass: { cols: ['#93944c', '#a9a058', '#81883f', '#b8ab68', '#9a984e'], h: .9, n: .9, lift: 1.15 }, water: '#5a6b5c', water2: '#93a59a',
+      paint(x, z, T, n, m, mix) { // a patchwork of small Quaker farms
+        const u = x * .92 + z * .39 + (KIT.vnoise(x / 90, z / 90) - .5) * 60, v = z * .92 - x * .39 + (KIT.vnoise(x / 110 + 7, z / 110) - .5) * 60, j = Math.floor(v / 62), rw = KIT.vnoise(j * 3.7 + .5, 4.5), i = Math.floor(u / (56 + rw * 52) + rw * 9), q = KIT.vnoise(i * 7.3 + .5, j * 5.1 + .5) * 9.7 % 1; let c = q < .24 ? [176, 158, 92] : q < .42 ? [128, 138, 70] : q < .56 ? [118, 92, 62] : q < .78 ? [146, 148, 80] : [108, 126, 62]; if (q >= .42 && q < .56) c = mix(c, [96, 74, 50], (Math.sin(u * 2.1) > 0 ? .5 : 0)); c = mix(c, [112, 118, 62], n * .5); c = mix(c, [92, 96, 52], m * .35); if (T.onRoad(x, z) < 3.4) c = mix(c, [168, 142, 104], .85); { const d = T.bank(x, z); if (d < 12) c = mix(c, [96, 116, 58], smooth(12, 2, d) * .8); if (d < 1.5) c = [104, 92, 68]; } return c; }
+    },
+    lines: [[[-90, 560], [70, 556]], [[60, 700], [250, 690]], [[-160, 520], [-150, 640]], [[-140, 100], [-60, 130], [-20, 200]], [[150, 40], [260, 30], [270, 130]], [[-260, 330], [-200, 420]], [[300, 760], [420, 740]], [[440, -40], [600, -60]], [[430, 250], [560, 260]]],
+    gen: { us: [-104, 34], gb: [700, 96] }, generals: { us: ['George Washington', 'American'], gb: ['William Howe', 'British'] }, gunName: 'A battery', ownGun: { us: 'field gun', gb: 'field gun' }, gunLb: 6,
+    kinds: {
+      regular: { common: .833, quick: 1.333, run: 2.6, reload: 21, weapon: 'musket', bay: 1, ranks: 2, sp: .72, base: 80, brk: 14, dis: .85, form: 25, hold: 66 },
+      militia: { common: .833, quick: 1.333, run: 2.9, reload: 27, weapon: 'musket', bay: .25, ranks: 2, sp: .72, base: 54, brk: 20, dis: .45, form: 60, hold: 60 },
+      rifle: { common: .9, quick: 1.5, run: 3, reload: 36, weapon: 'rifle', bay: 0, ranks: 1, sp: 2.1, base: 72, brk: 18, dis: .75, form: 12, hold: 120 },
+      dragoon: { common: 1.5, quick: 3, run: 7.5, reload: 0, weapon: 'sabre', bay: 0, ranks: 2, sp: 1.5, base: 70, brk: 22, dis: .5, form: 12, hold: 0 },
+      gun: { common: .6, quick: .85, run: .85, lim: 14, unl: 16, reload: 30, weapon: 'gun', bay: 0, ranks: 1, sp: 1, base: 86, brk: 12, dis: .95, form: 60, hold: 128 }
+    },
+    fatigue: { us: 8, gb: 12 }, aim: { us: .5, gb: .66 }, nerve: { us: 4.6, gb: 10 }, mortal: { us: .28, gb: .17 }, wetCase: { us: .5, gb: .5 }, even: { us: [6, 1.06], gb: [-4, .96] }, yield: { us: [.04, .1], gb: [0, 0] },
+    units: [ // strengths by division and brigade [oob]; splits inside a division are estimates
+      { id: 'pro', side: 'us', name: "Proctor's battery", short: 'Proctor', kind: 'gun', role: 'gun', n: 12, x: -34, z: 40, h: W, look: 'usgun', src: 'oob', note: 'On the height above Chadds Ford.' },
+      { id: 'pr2', side: 'us', name: "Proctor's second battery", short: 'Proctor (2)', kind: 'gun', role: 'gun', n: 12, x: -33, z: 56, h: W, look: 'usgun', src: 'oob' },
+      { id: 'mux', side: 'us', name: "Maxwell's light infantry", short: 'Maxwell', kind: 'regular', role: 'van', n: 100, x: 262, z: -48, h: W, form: 'open', q: 1, look: 'light77', src: 'oob', note: 'Out in front on the west bank.' },
+      { id: 'muh', side: 'us', name: "Greene: Muhlenberg's Virginians", short: 'Muhlenberg', kind: 'regular', role: 'center', n: 125, x: -58, z: -36, h: W, q: 1.06, look: 'va77', src: 'oob', flag: 1 },
+      { id: 'wee', side: 'us', name: "Greene: Weedon's Virginians", short: 'Weedon', kind: 'regular', role: 'center', n: 125, x: -112, z: -6, h: W, q: 1.08, look: 'va77', src: 'oob' },
+      { id: 'har', side: 'us', name: "Wayne: Hartley's Pennsylvanians", short: 'Wayne (1st)', kind: 'regular', role: 'center', n: 100, x: -26, z: 96, h: W, look: 'pa77', src: 'oob' },
+      { id: 'hum', side: 'us', name: "Wayne: Humpton's Pennsylvanians", short: 'Wayne (2nd)', kind: 'regular', role: 'center', n: 100, x: -16, z: 146, h: W, look: 'pa77', src: 'oob' },
+      { id: 'nas', side: 'us', name: "Nash's North Carolinians", short: 'Nash', kind: 'regular', role: 'reserve', n: 109, x: -166, z: 66, h: W, look: 'nc77', src: 'oob', q: .95 },
+      { id: 'sm1', side: 'us', name: "Sullivan: 1st Maryland Brigade", short: 'Sullivan (1st)', kind: 'regular', role: 'right', n: 90, x: 36, z: 226, h: W, look: 'md77', src: 'oob' },
+      { id: 'sm2', side: 'us', name: "Sullivan: de Borre's brigade", short: 'Sullivan (2nd)', kind: 'regular', role: 'right', n: 85, x: 54, z: 278, h: W, look: 'md77', src: 'oob', q: .88 },
+      { id: 'haz', side: 'us', name: "Hazen's regiment", short: 'Hazen', kind: 'regular', role: 'fords', n: 40, x: 418, z: 560, h: .6, look: 'light77', src: 'oob', note: 'Watching the upper fords.' },
+      { id: 'con', side: 'us', name: "Stirling: Conway's Pennsylvanians", short: 'Stirling (1st)', kind: 'regular', role: 'second', n: 78, x: -72, z: 226, h: W, look: 'pa77', src: 'oob', q: 1.04 },
+      { id: 'day', side: 'us', name: 'Stirling: New Jersey Brigade', short: 'Stirling (2nd)', kind: 'regular', role: 'second', n: 72, x: -62, z: 272, h: W, look: 'nj77', src: 'oob' },
+      { id: 'woo', side: 'us', name: "Stephen: Woodford's Virginians", short: 'Stephen (1st)', kind: 'regular', role: 'second', n: 76, x: -124, z: 176, h: W, look: 'va77', src: 'oob', q: 1.04 },
+      { id: 'sco', side: 'us', name: "Stephen: Scott's Virginians", short: 'Stephen (2nd)', kind: 'regular', role: 'second', n: 74, x: -138, z: 126, h: W, look: 'va77', src: 'oob' },
+      { id: 'pot', side: 'us', name: "Armstrong: Potter's militia", short: 'Potter', kind: 'militia', role: 'left', n: 100, x: -184, z: -388, h: W, look: 'militia', src: 'oob' },
+      { id: 'irv', side: 'us', name: "Armstrong: Irvine's militia", short: 'Irvine', kind: 'militia', role: 'left', n: 100, x: -162, z: -318, h: W, look: 'militia', src: 'oob' },
+      { id: 'bl1', side: 'us', name: "Bland's dragoons", short: 'Bland', kind: 'dragoon', role: 'scout', n: 24, x: 150, z: 520, h: .5, look: 'wash', src: 'oob' },
+      { id: 'bl2', side: 'us', name: 'Second dragoon party', short: 'Dragoons', kind: 'dragoon', role: 'scout', n: 20, x: -88, z: 92, h: .5, look: 'mounted', src: 'oob' },
+      // Knyphausen, on the Nottingham Road
+      { id: 'ran', side: 'gb', name: "Queen's Rangers and Ferguson's riflemen", short: 'Rangers', kind: 'rifle', role: 'kvan', n: 40, x: 400, z: -70, h: -W, look: 'ranger', src: 'oob', flee: { x: 640, z: -112, h: -W } },
+      { id: 'st1', side: 'gb', name: "Stirn's Hessians, first line", short: 'Stirn (1st)', kind: 'regular', role: 'k', n: 100, x: 486, z: -86, h: -W, form: 'column', look: 'loss', src: 'oob', flag: 11, flee: { x: 640, z: -112, h: -W } },
+      { id: 'st2', side: 'gb', name: "Stirn's Hessians, second line", short: 'Stirn (2nd)', kind: 'regular', role: 'k', n: 100, x: 526, z: -94, h: -W, form: 'column', look: 'knyp', src: 'oob', flee: { x: 640, z: -112, h: -W } },
+      { id: 'gr1', side: 'gb', name: '1st British Brigade', short: '1st Brigade', kind: 'regular', role: 'k', n: 140, x: 446, z: -78, h: -W, form: 'column', look: 'f5', src: 'oob', flag: 4, flee: { x: 640, z: -112, h: -W } },
+      { id: 'gr2', side: 'gb', name: '2nd British Brigade', short: '2nd Brigade', kind: 'regular', role: 'k', n: 130, x: 566, z: -102, h: -W, form: 'column', look: 'f43', src: 'oob', flee: { x: 640, z: -112, h: -W } },
+      { id: 'h71', side: 'gb', name: '71st Highlanders', short: '71st', kind: 'regular', role: 'k', n: 80, x: 606, z: -110, h: -W, form: 'column', look: 'highland', src: 'oob', flag: 3, flee: { x: 640, z: -112, h: -W } },
+      { id: 'kg1', side: 'gb', name: "Knyphausen's 12-pounders", short: '12-pounders', kind: 'gun', role: 'kgun', n: 12, x: 466, z: -70, h: -W, look: 'ra', src: 'oob' },
+      { id: 'kg2', side: 'gb', name: "Knyphausen's howitzers", short: 'Howitzers', kind: 'gun', role: 'kgun', n: 12, x: 506, z: -78, h: -W, look: 'ra', src: 'oob' },
+      // Howe and Cornwallis, on the Great Valley Road. veil: how near an American must be to make them out through fog, dust and hills
+      { id: 'jae', side: 'gb', name: 'Hessian and Anspach jägers', short: 'Jägers', kind: 'rifle', role: 'flank', veil: 150, n: 60, x: 696, z: 128, h: 0, form: 'column', look: 'jager', src: 'oob', flee: { x: 300, z: 850, h: PI } },
+      { id: 'lin', side: 'gb', name: 'British light infantry', short: 'Light infantry', kind: 'regular', role: 'flank', veil: 150, n: 130, x: 696, z: 78, h: 0, form: 'column', q: 1.1, look: 'line_l', src: 'oob', flee: { x: 300, z: 850, h: PI } },
+      { id: 'grn', side: 'gb', name: 'British grenadiers', short: 'Grenadiers', kind: 'regular', role: 'flank', veil: 150, n: 140, x: 694, z: 28, h: 0, form: 'column', q: 1.12, look: 'gren', src: 'oob', flee: { x: 300, z: 850, h: PI } },
+      { id: 'gua', side: 'gb', name: 'Brigade of Guards', short: 'Guards', kind: 'regular', role: 'flank', veil: 150, n: 94, x: 693, z: -22, h: 0, form: 'column', q: 1.14, look: 'gua', src: 'oob', flag: 2, flee: { x: 300, z: 850, h: PI } },
+      { id: 'hgr', side: 'gb', name: 'Hessian grenadiers', short: 'Hessian gren.', kind: 'regular', role: 'flank', veil: 150, n: 130, x: 692, z: -72, h: 0, form: 'column', q: 1.05, look: 'rall', src: 'oob', flee: { x: 300, z: 850, h: PI } },
+      { id: 'fg1', side: 'gb', name: "Cornwallis's 12-pounders", short: '12-pounders', kind: 'gun', role: 'fgun', veil: 150, n: 12, x: 692, z: -104, h: 0, look: 'ra', src: 'oob' },
+      { id: 'fg2', side: 'gb', name: "Cornwallis's 6-pounders", short: '6-pounders', kind: 'gun', role: 'fgun', veil: 150, n: 12, x: 692, z: -118, h: 0, look: 'ra', src: 'oob' },
+      { id: 'br4', side: 'gb', name: '4th British Brigade', short: '4th Brigade', kind: 'regular', role: 'flank', veil: 150, n: 150, x: 691, z: -160, h: 0, form: 'column', look: 'f52', src: 'oob', flag: 5, flee: { x: 300, z: 850, h: PI } },
+      { id: 'br3', side: 'gb', name: '3rd British Brigade', short: '3rd Brigade', kind: 'regular', role: 'flank', veil: 150, n: 150, x: 690, z: -212, h: 0, form: 'column', look: 'f47', src: 'oob', flee: { x: 300, z: 850, h: PI } },
+      { id: 'ld6', side: 'gb', name: '16th Light Dragoons', short: '16th Dragoons', kind: 'dragoon', role: 'horse', veil: 150, n: 22, x: 696, z: 170, h: 0, look: 'ld17', src: 'oob', flee: { x: 300, z: 850, h: PI } }
+    ],
+    flee: { us: { x: -400, z: 210, h: .5 }, gb: { x: 640, z: -112, h: -W } },
+    plans: { gb: ['hist', 'frontal', 'south'], us: ['hist', 'attack', 'early'] }, zone: { us: [-440, 440, -440, 620], gb: [20, 712, -440, 300] }, box: [-470, 716, -450, 1170], ky: 1.5,
+    spent: { us: 'Dusk ends the fighting with the American line still in place.', gb: 'Dusk ends the fighting. The Americans are on the road to Chester.' },
+    MARCH,
+    setup(S) {
+      S.works.push({ a: [-27, 30], b: [-25, 66], k: 'earth', cover: .58, h: 1.5 }, { a: [0, 531], b: [44, 528], k: 'stone', cover: .5, h: 1.25 }, { a: [44, 528], b: [46, 506], k: 'stone', cover: .5, h: 1.25 });
+      if (S.opt.scouts) { S.by.bl1.place(505, 985, 1.2); S.by.bl2.place(640, 1010, 1.2); S.flags.scouts = 1; } if (S.opt.right === 'hill') for (const [id, x, z] of [['con', 34, 462], ['day', -22, 458], ['woo', -84, 456], ['sco', -138, 448]]) S.by[id].place(x, z, 0); if (S.opt.player === 'gb') { this.march(S, S.opt.gait || 'steady'); S.kn = S.opt.kn || 'noise'; }
+    },
+    /* set moves that go with the report cards */
+    act(S, k, all) {
+      const g = S.gen.us, U = S.by, go = (u, x, z, h, o) => { if (u.active) S.issue([u], Object.assign({ type: 'move', x, z, h, pace: 'quick' }, o), g); };
+      if (k === 'attack') { [['mux', 70, -50], ['muh', 88, -30], ['wee', 100, -74], ['har', 96, 30], ['hum', 100, 76]].forEach(([i, x, z]) => { const e = S.nearest(U[i], 260); e ? S.issue([U[i]], { type: 'attack', tgt: e.u, pace: 'quick' }, g) : go(U[i], x, z, W); }); }
+      else if (k === 'recall') { [['mux', -52, -12], ['muh', -58, -36], ['wee', -112, -6], ['har', -26, 96], ['hum', -16, 146]].forEach(([i, x, z]) => { if (U[i].x > -5) go(U[i], x, z, W, { type: 'fallback' }); }); }
+      else { [['con', 34, 462], ['day', -22, 458], ['woo', -84, 456], ['sco', -138, 448]].forEach(([i, x, z]) => go(U[i], x, z, 0)); if (all) [['sm1', 96, 466], ['sm2', 152, 456], ['haz', 196, 440]].forEach(([i, x, z]) => go(U[i], x, z, .1)); }
+    },
+    march(S, gait) { const cap = { steady: .56, hard: .72, easy: .47 }[gait], L = S.units.filter(u => u.role === 'flank' || u.role === 'fgun' || u.role === 'horse'); L.forEach((u, i) => { const p = MARCH.filter(q => !(q[0] > 680 && q[1] < u.z + 8 && q[1] < 868)); const end = [[236, 786], [150, 800], [212, 812], [270, 800], [300, 826], [180, 838], [260, 850], [330, 850], [370, 870], [110, 820]][i % 10]; S.apply(u, { type: 'move', path: p, x: end[0], z: end[1], h: PI, cap, pace: 'common', form: 'column' }); u.hard = gait === 'hard'; }); S.flags.gait = gait; },
+    refuse: () => false,
+    // a few Quaker families leaving their farms as the armies close on the meeting house
+    people: S => S.t > 2300 && S.t < 4200 ? [[2400, 30, 540], [2520, 60, 560], [2900, -60, 640]].flatMap(([at, x, z], j) => ['civ_m0', 'civ_w0', 'civ_w2', 'civ_m2'].map((row, i) => ({ row, at: at + i * 1.4, v: 1.2, o: (i % 2 ? 1 : -1) * .9, path: [[x, z], [-100, 560], [-220, 600], [-400, 640]] }))) : [],
+    REPORTS: {
+      hist: [[560, 'Major Jameson, by way of Sullivan: there is no enemy on our right.', 0], [900, 'Colonel Hazen at the upper fords: a body of British is marching north beyond the creek.', [690, 480], 'troops'], [1700, 'Lt. Col. Ross on the Great Valley Road: a large body, from every account five thousand, with sixteen or eighteen field guns.', [694, 780], 'about 5,000'], [2250, 'Major Spear of the militia: he has come down the upper road from the forks and seen no enemy at all.', 0], [2480, 'Squire Cheyney, a local man, much heated: the British are over the creek and coming down behind us.', [470, 920], 'troops'], [2700, 'Colonel Bland: the enemy are in the rear of our right, coming down, about two brigades.', [210, 780], 'two brigades']],
+      frontal: [[620, 'Major Jameson, by way of Sullivan: there is no enemy on our right.', 0], [980, 'Colonel Hazen at the upper fords: some British were seen marching north beyond the creek.', [690, 420], 'troops'], [1700, 'Lt. Col. Ross on the Great Valley Road: the column that was marching north has faced about.', [600, 40], 'troops'], [2250, 'Major Spear of the militia: he has come down the upper road from the forks and seen no enemy.', 0]],
+      south: [[700, 'Major Jameson, by way of Sullivan: there is no enemy on our right.', 0], [1500, 'Colonel Hazen at the upper fords: no movement on the west bank all morning.', 0], [2100, "General Armstrong at Pyle's Ford: his pickets hear guns and wagons on the far side.", [120, -390], 'troops']]
+    },
+    tick(S) {
+      const t = S.t, F = S.flags, us = S.opt.player === 'us', br = S.brain.gb, plan = br ? br.plan : 'hist';
+      if (us && br) { const L = this.REPORTS[plan]; F.rp = F.rp || 0; while (F.rp < L.length && t > L[F.rp][0]) { const r = L[F.rp]; if (!(F.scouts && plan === 'hist' && r[0] < 2300 && !r[2])) { S.say('report', r[1]); if (r[2]) S.ev.push({ e: 'mark', x: r[2][0], z: r[2][1], text: r[3] }); if (plan === 'hist' && r[0] === 1700) S.ev.push({ e: 'moment', id: 'ross' }); if (plan === 'hist' && r[0] === 2250) S.ev.push({ e: 'moment', id: 'spear' }); if (r[0] === 2700) S.ev.push({ e: 'moment', id: 'bland' }); } F.rp++; } }
+      else { if (!F.osb && S.by.lin.active && S.by.lin.z < 850 && S.by.lin.x < 330 && t > 1500) { F.osb = t; S.say('good', 'The head of the column is on Osborne Hill. The American right is in sight.'); S.ev.push({ e: 'moment', id: 'osborne' }); } if (!F.jef && S.by.jae.x < 540 && S.by.jae.z > 880) { F.jef = 1; S.say('good', "The column is crossing at Jefferis' Ford. No one is guarding it."); } }
+      if (!us && S.opt.player && S.opt.kny !== false && !(F.knT > t)) { F.knT = t + 1.5; if (!S.wing) { const B = (G.WarSim || require('./sim.js')).Brain; S.wing = new B(S, 'gb'); S.wing.plan = 'hist'; S.wing.o = (u, o) => { if (u && u.active && !u.own) S.issue([u], o, null); }; } this.knyphausen.call(S.wing, S, S.by, t, 'hist'); }
+      if (F.restAt && !F.rested && t - F.restAt > 600) { F.rested = 1; for (const u of S.units) if (u.side === 'gb' && u.role === 'flank' && u.active) { u.fat *= .35; u.base += 3; } S.say('good', 'The men have eaten and rested. The column is ready.'); }
+      if (!F.fl && S.units.some(u => u.side === 'gb' && u.role === 'flank' && u.volleys > .5)) { F.fl = t; S.say('info', 'Heavy firing breaks out to the north, around Birmingham Meeting House.'); }
+    },
+    judge(S, us, gb) {
+      const P = f => { let a = 0, b = 0; for (const u of S.units) if (f(u)) { a += u.n0; if (u.state === 'ok' && !u.giveUp) b += u.n * clamp((u.mor - 8) / 34, .2, 1); } return b / a; }, fl = P(u => u.role === 'flank'), k = P(u => u.role === 'k'); S.fr = { fl, k };
+      if (fl < .22 && S.flags.fl) return S.finish('us', 'The flanking column is beaten. Howe has lost half his army.'); if (k < .16) return S.finish('us', 'Knyphausen has been overwhelmed before Howe could reach the field.'); if (us < .24) return S.finish('gb', "Washington's army has come apart.");
+    },
+    late(S, us, gb) { const held = S.units.filter(u => u.side === 'us' && u.inf && u.active && u.mor > 35 && (Math.hypot(u.x + 10, u.z - 450) < 190 || Math.hypot(u.x + 40, u.z - 60) < 170)).reduce((a, u) => a + u.n, 0), red = S.units.filter(u => u.side === 'gb' && u.inf && u.active && (Math.hypot(u.x + 10, u.z - 450) < 170 || Math.hypot(u.x + 40, u.z - 60) < 110)).reduce((a, u) => a + u.n, 0); return held > red * 1.3 && us > .5 ? 'us' : 'gb'; },
+    end(S, w) { const left = S.units.filter(u => u.side === 'us' && u.state === 'ok').reduce((a, u) => a + u.n, 0) / S.units.filter(u => u.side === 'us').reduce((a, u) => a + u.n0, 0); S.left = left; if (w === 'us') return S.tally('gb').killed + S.tally('gb').wounded > 180 ? 'full' : 'win'; return left < .45 ? 'full' : 'win'; },
+    /* the wing at the ford, run by Knyphausen: also for a player who leaves it to him */
+    knyphausen(S, U, t, play) {
+        // Knyphausen: push Maxwell over the creek, then keep up a noise
+        const f = this.f, K = [U.gr1, U.st1, U.st2, U.gr2, U.h71], kn = S.kn || 'noise', back = kn === 'quiet' ? 130 : 0, P = (u, ...a) => { if (!u.own) this.press(u, ...a); }, line = [[132, -40, -W], [140, 20, -W], [146, 80, -W], [176, -90, -W], [200, 10, -W]].map(p => [p[0] + back, p[1] - back * .1, p[2]]); if (t > 30) { P(U.ran, [122, -74, -W], { stand: 80, push: 900, see: 130 }); K.forEach((u, i) => { if (!f.cross) P(u, line[i], { stand: 60, push: t < 1100 ? 130 : 9999, see: t < 1150 ? 84 : 62 }); }); }
+        for (const [g, x, z] of [[U.kg1, 88, 14], [U.kg2, 90, 40]]) if (g.active && !g.own && !back && !g.pend && !g.unl && g.ord.type === 'hold' && t > 500 && Math.hypot(g.x - x, g.z - z) > 16) this.o(g, { type: 'move', x, z, h: -W, pace: 'quick', path: [[280, -50], [150, -24]] });
+        const flankOn = S.flags.fl && t - S.flags.fl > 480; if (!f.cross && (flankOn || (play !== 'hist' && t > 2600) || (kn === 'press' && t > 1500) || t > 4250)) { f.cross = t; S.say('info', "Knyphausen's troops come down to the water at Chadds Ford."); }
+        if (f.cross) { const goal = [[-46, 26, -W], [-40, 72, -W], [-60, 110, -W], [-70, -36, -W], [-110, 40, -W]]; K.forEach((u, i) => { if (t - f.cross > i * 40) P(u, goal[i], { stand: 44, push: 70, pace: 'quick', see: 80 }); }); P(U.ran, [-60, -70, -W], { stand: 80, push: 900, see: 130 }); }
+    },
+    brains: {
+      gb(S, U, t) {
+        const f = this.f, C = [U.jae, U.lin, U.grn, U.gua, U.hgr, U.br4, U.br3, U.fg1, U.fg2, U.ld6], play = this.plan;
+        if (!f.go) { f.go = 1; if (play === 'hist') S.D.march(S, 'steady'); else for (const [i, u] of C.entries()) { const p = play === 'frontal' ? [[692, 300 - i * 20], [692, -125], [560, -98], [300, -52]] : [[692, -125], [560, -98], [420, -180], [230, -330], [60, -400]]; S.apply(u, { type: 'move', path: p, x: play === 'frontal' ? 190 + (i % 5) * 24 : 20 + (i % 4) * 20, z: play === 'frontal' ? 90 - i * 22 : -430 + (i % 3) * 26, h: -W, cap: .62, pace: 'common' }); } }
+        S.D.knyphausen.call(this, S, U, t, play);
+        if (play === 'hist') { // form on Osborne Hill, eat, and attack about four
+          const g = S.gen.gb, v = U.grn.active ? U.grn : U.lin; g.x += clamp(v.x + 16 - g.x, -4, 4); g.z += clamp(v.z + 26 - g.z, -4, 4); const at = C.filter(u => u.active && u.role === 'flank' && u.z < 900 && u.x < 380 && u.ord.type === 'hold').length; if (!f.arr && at >= 3) { f.arr = t; S.say('info', 'British troops are on Osborne Hill, behind the American right.'); }
+          const form = [[U.jae, -30, 706], [U.lin, 46, 690], [U.grn, 134, 688], [U.gua, 218, 684], [U.hgr, 176, 740], [U.br4, 70, 746], [U.br3, 150, 800]]; if (f.arr && !f.att) { form.forEach(([u, x, z]) => { if (u.x < 420 && u.z < 950) this.keep(u, [x, z, PI], 'common'); }); if (t > 3560 && t - f.arr > 200) { f.att = t; S.say('info', 'The bands strike up The British Grenadiers. Howe attacks.'); } }
+          if (f.att) { const deep = t - f.att > 620; [[U.jae, -120, 470, 90], [U.lin, -34, 452, 46], [U.grn, 40, 450, 44], [U.gua, 132, 456, 44]].forEach(([u, x, z, s]) => this.press(u, deep ? [x - 170, z - 74, PI + .5] : [x, z, PI], { stand: s, push: 95, pace: 'common', see: 125 })); this.press(U.hgr, deep ? [-130, 380, PI + .5] : [86, 520, PI], { stand: 46, push: 80, see: deep || t - f.att > 260 ? 125 : 60 }); this.press(U.br4, deep ? [-230, 372, PI + .6] : [-60, 540, PI], { stand: 46, push: 80, see: deep || t - f.att > 330 ? 125 : 60 }); this.press(U.br3, [40, 590, PI], { stand: 46, push: 90, see: 90 }); for (const [q, x, z] of [[U.fg1, 90, 664], [U.fg2, 0, 670]]) if (q.active && !q.pend && !q.unl && q.ord.type === 'hold' && Math.hypot(q.x - x, q.z - z) > 20 && t - f.att < 600) this.o(q, { type: 'move', x, z, h: PI, pace: 'quick' }); }
+        } else { if (t > 2400) C.filter(u => u.role === 'flank').forEach((u, i) => { const p = play === 'frontal' ? [-50 - i * 6, 150 - i * 40, -W] : [-190 - (i % 3) * 20, -380 + i * 26, -W * .8]; if (!f.cross && play === 'frontal') return; this.press(u, p, { stand: 45, push: 70, pace: 'quick', see: 90 }); }); if (play === 'south' && t > 2500 && !f.s) { f.s = 1; S.say('info', "British columns are crossing at Pyle's Ford, below the American left."); } }
+      },
+      us(S, U, t) {
+        const f = this.f, g = S.gen.us, kn = S.kn || 'noise', shift = this.plan === 'early' ? 1950 : S.flags.scouts ? 2300 : kn === 'quiet' ? 2420 : kn === 'press' ? 2960 : 2812; if (S.flags.gait === 'hard') f.h = 1;
+        // Maxwell gives ground slowly and crosses back
+        if (U.mux.active && !U.mux.pend && U.mux.ord.type === 'hold' && t < 1500) { const step = [[262, -48], [190, -34], [120, -18], [56, -10], [-52, -8]], i = f.m || 0; if (i < 4 && U.mux.near && U.mux.near.d < 78 && (t - (f.mt || 0) > 150 || U.mux.mor < 48)) { f.m = i + 1; f.mt = t; S.issue([U.mux], { type: 'fallback', x: step[i + 1][0], z: step[i + 1][1], pace: 'quick' }, null); if (i === 3) S.say('info', "Maxwell's light infantry fall back across Chadds Ford."); } }
+        if (this.plan === 'attack' || (S.opt.player !== 'gb' && this.plan === 'attack')) { if (t > 1760 && !f.at) { f.at = t; S.say('info', 'Washington throws his center across the creek at Knyphausen.'); } if (f.at) { [[U.muh, 84, -30], [U.wee, 90, -70], [U.har, 92, 30], [U.hum, 96, 76], [U.sm1, 150, 150], [U.sm2, 150, 200], [U.nas, 70, 0]].forEach(([u, x, z]) => this.press(u, [x, z, W], { stand: 44, push: 60, pace: 'quick', see: 80 })); } }
+        else if (this.plan === 'hist') { if (t > 1760 && !f.a1) { f.a1 = 1; S.say('info', 'There is a stir along the American bank, as if an attack were forming. Then it stops.'); } }
+        const seen = S.units.some(u => u.side === 'gb' && u.role === 'flank' && S.seen['us' + u.id] && S.seen['us' + u.id].now && u.x < 330 && u.z < 900);
+        if (!f.sh && (t > shift || (seen && t > 2200))) { f.sh = t; S.say('info', 'Stirling and Stephen are marching for Birmingham Hill. Sullivan is ordered to join them.'); for (const [u, x, z] of [[U.con, 34, 462], [U.day, -22, 458], [U.woo, -84, 456], [U.sco, -138, 448]]) this.o(u, { type: 'move', x, z, h: 0, pace: 'quick' }); }
+        if (f.sh && !f.su && t - f.sh > 70) { f.su = 1; for (const [u, x, z] of [[U.sm1, 96, 466], [U.sm2, 152, 456]]) this.o(u, { type: 'move', x, z, h: .1, pace: 'quick' }); if (U.haz.active) this.o(U.haz, { type: 'move', x: 196, z: 440, h: 0, pace: 'quick' }); }
+        const near = S.flags.fl; if (near && !f.gr && t - near > 230) { f.gr = 1; S.say('info', "Washington rides for the firing. Greene's division follows at the double."); for (const [u, x, z] of [[U.wee, -196, 356], [U.muh, -250, 336], [U.nas, -150, 330]]) this.o(u, { type: 'move', x, z, h: .35, pace: 'quick' }); }
+        const lost = [U.con, U.day, U.woo, U.sco, U.sm1, U.sm2]; if (near) for (const u of lost) if (u.active && !u.pend && u.ord.type === 'hold' && u.mor < 38 && u.near && u.near.d < 80 && !u.gave) { u.gave = 1; S.issue([u], { type: 'fallback', x: -230 - (u.idx % 3) * 36, z: 340 - (u.idx % 2) * 30, pace: 'quick' }, null); }
+        if (near) { g.x += clamp(-170 - g.x, -5, 5); g.z += clamp(330 - g.z, -5, 5); }
+        if (S.brain.gb && S.brain.gb.f.cross) for (const u of [U.har, U.hum, U.mux]) if (u.active && !u.pend && u.ord.type === 'hold' && u.mor < 36 && !u.gave) { u.gave = 1; S.issue([u], { type: 'fallback', x: -250, z: 90 + (u.idx % 3) * 24, pace: 'quick' }, null); }
+        if (t > 2500 && S.brain.gb && S.brain.gb.plan === 'south' && !f.so) { f.so = 1; for (const [u, x, z] of [[U.wee, -210, -230], [U.nas, -240, -190], [U.woo, -250, -120], [U.sco, -230, -80]]) this.o(u, { type: 'move', x, z, h: 2.6, pace: 'quick' }); }
+      }
+    },
+    history: { minutes: 'About eleven hours', us: { killed: 'About 200', wounded: 'About 500', captured: 'About 400' }, gb: { killed: '89', wounded: '488', captured: '6 missing', guns: '' }, usGuns: 'About eleven' },
+    sources: {
+      gw: ['Founders Online, editors’ note on the battle', 'https://founders.archives.gov/documents/Washington/03-11-02-0190-0001'], hn: ['HistoryNet, Battle of Brandywine', 'https://historynet.com/battle-of-brandywine/'], oob: ['Wikipedia, Brandywine order of battle', 'https://en.wikipedia.org/wiki/Brandywine_order_of_battle'],
+      rep: ['USHistory.org, the conflicting reports', 'https://ushistory.org/march/other/conflict.htm'], land: ['Chester County, battlefield landscape study', 'https://chescoplanning.org/Historic/pdf/BB-East-Chap3.pdf'], mv: ['Mount Vernon, Battle of Brandywine', 'https://www.mountvernon.org/library/digitalhistory/digital-encyclopedia/article/battle-of-brandywine']
+    }
+  };
+  G.BATTLES = G.BATTLES || {}; G.BATTLES.brandywine = BRANDY; if (typeof module !== 'undefined') module.exports = BRANDY;
+})(typeof window !== 'undefined' ? window : globalThis);
