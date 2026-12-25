@@ -144,7 +144,7 @@
         for (const [d, m] of L.slice(0, 4)) { const dx = (m.x - g.x) / (d || 1), dz = (m.z - g.z) / (d || 1), r = (F.horse ? 2 : 1.45) + (m.horse ? .8 : 0); m.foe = [g.x + dx * r, g.z + dz * r, Math.atan2(-dx, -dz)]; m.foeT = t + .35; m.fireAt = 0; if (d > r + .8) { m.blowT = 0; continue; } if (!m.blowT) m.blowT = t + .9 + Math.random() * 1.5; else if (t > m.blowT) { m.blowT = t + 2.1 + Math.random() * 1.5; m.lunge = t; this.struck(m); } }
       },
       struck(m) {
-        const S = C.S, g = C.me(), a = Math.abs(wrap(Math.atan2(m.x - g.x, m.z - g.z) - F.gaze)), guard = this.aim && this.cur !== 'pistol' && a < 1.15; let k = m.horse ? .125 : m.u.k.bay > .5 ? .11 : .075; if (F.horse) k *= .72; if (guard) k *= .12; Sd().clash(0, a > 1 ? .4 : 0); if (!guard) { Sd().hit(); this.hurt = 1; X.rumble(.9, 130); } S.danger = (S.danger || 0) + k; if (S.danger >= 1) this.down = 1;
+        const S = C.S, g = C.me(), a = Math.abs(wrap(Math.atan2(m.x - g.x, m.z - g.z) - F.gaze)), guard = this.aim && this.cur !== 'pistol' && a < 1.15; let k = m.horse ? .125 : m.u.k.bay > .5 ? .11 : .075; if (F.horse) k *= .72; if (guard) k *= .12; Sd().clash(0, a > 1 ? .4 : 0); if (S.opt.safe) { X.rumble(.25, 60); return; } if (!guard) { Sd().hit(); this.hurt = 1; X.rumble(.9, 130); } S.danger = (S.danger || 0) + k; if (S.danger >= 1) this.down = 1;
       },
       /* he is borne back: what the staff say, and how long before he can send orders again */
       out() { const S = C.S, d = this.down; this.down = 0; this.draw(null); this.long = null; this.lead = null; S.muteT = S.t + (d ? 60 : 25); if (d) S.note('Fought hand to hand and had to be dragged clear by your staff.'); return d; },

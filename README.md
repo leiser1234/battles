@@ -16,7 +16,7 @@ Four battles of the Revolution, each playable from either side: Bunker Hill (177
 | `js/table.js` | The miniature command table |
 | `js/main.js` | Menus, controls, first person, cannon drill, end report |
 | `js/general.js` | What the general does in the field: the direction strip, pointed orders, rallying, leading, scouting, prisoners, captured guns, and his own weapons. **Loading times, spread and ball speeds are at the top.** |
-| `js/pad.js` | The gamepad: button names, sticks, vibration, moving through menus |
+| `js/pad.js` | The gamepad: button names, sticks, vibration, moving through menus, and the button test |
 | `js/audio.js` | Sounds, all made in code |
 | `lib/three.min.js` | Three.js r160 |
 
@@ -24,6 +24,6 @@ Three battles run on a faster clock so a long day fits in a sitting: Bunker Hill
 
 **Watching:** "Watch it as it happened" on the menu plays a battle with both generals on their real plans, with captions. Each battle uses one fixed run, chosen because its losses came closest to the record. The captions, and which run is used, are in `js/briefs.js` under `watch`.
 
-**Controls:** "How to" in the game lists the mouse and keys, and "Controller" lists the gamepad buttons (− opens it at any time). The first time a pad is used, the game asks for one press of A to learn which letters it has.
+**Controls:** "How to" in the game lists the mouse and keys, and "Controls" lists the gamepad buttons (− opens it at any time). The first time a gamepad is used, a short test asks for each button once and remembers what that gamepad sends. With the gamepad selected, the mouse only works the menus and the command table.
 
 "Sources and open questions" on the main menu lists, for each battle, what a historian should check first.

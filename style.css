@@ -55,3 +55,6 @@ table{border-collapse:collapse;width:100%;margin:12px 0}th,td{text-align:left;pa
 #hear.arm{left:16px;bottom:52px;transform:none;text-align:left;width:250px;padding:10px 14px;line-height:1.5}#hear.arm .msg{margin:-10px -14px 8px;padding:7px 14px}#hear.arm span{display:block;margin:4px 0;white-space:normal}#hear.arm br{display:none}
 #dot.on{width:7px;height:7px;margin:-3.5px;background:var(--lit)}
 @media(max-width:1080px){#strip{width:calc(100vw - 40px);top:104px}#log{top:170px!important}}
+
+#padT{z-index:26;width:min(680px,calc(100vw - 28px));text-align:center}#padT .row{justify-content:center}#tQ{font:400 27px/1.25 var(--fell);margin:6px 0 10px;min-height:34px}#tQ b{color:var(--lit)}#tM{min-height:24px;color:#ffc27a;margin:6px 0}
+#padT svg{width:min(480px,100%);height:auto;display:block;margin:0 auto}#padT svg .body{fill:#2b2722;stroke:#ffffff59;stroke-width:2}#padT svg circle,#padT svg rect{fill:#3d3830;stroke:#ffffff80;stroke-width:1.5}#padT svg text{fill:#f3ead6;font:700 16px var(--sans);text-anchor:middle}#padT svg .cap{fill:#5a5348;pointer-events:none}#padT svg .did circle,#padT svg .did rect{stroke:#8fd08a;stroke-width:3}#padT svg .on circle,#padT svg .on rect{fill:var(--lit);stroke:#fff}#padT svg .on text{fill:#1b1916}
